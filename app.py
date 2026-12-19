@@ -1,0 +1,769 @@
+import json
+import os
+import threading
+import time
+import uuid
+from flask import Flask, jsonify, render_template, request, send_from_directory
+from generators.ai_director import ai_direct_storyboard
+from generators.audio_gen import ARABIC_VOICES, generate_ad_script, generate_voiceover
+from generators.html_video_gen import STUDIO_THEMES, build_preview_html, render_studio_html_video
+from generators.image_gen import generate_ad_image
+from generators.motion_ad_gen import generate_motion_graphics_ad
+from generators.prompt_parser import parse_prompt_to_storyboard
+from generators.scene_video_gen import build_default_scenes, generate_multi_scene_video
+from generators.studio_audio import build_synced_master_audio
+from generators.video_gen import generate_ad_video
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+OUTPUT_DIR = os.path.join(BASE_DIR, "outputs")
+CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
+os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 64 * 1024 * 1024  # 64MB max upload
+
+
+def _load_config() -> dict:
+    cfg = {}
+    if os.path.exists(CONFIG_PATH):
+        try:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+        except Exception:
+            cfg = {}
+    # Allow cloud environment variables as defaults (keeps secrets out of Git)
+    for env_key, cfg_key in (
+        ("PIXABAY_API_KEY", "pixabay_api_key"),
+        ("PEXELS_API_KEY", "pexels_api_key"),
+        ("GEMINI_API_KEY", "gemini_api_key"),
+    ):
+        if os.environ.get(env_key) and not cfg.get(cfg_key):
+            cfg[cfg_key] = os.environ[env_key].strip()
+    return cfg
+
+
+def _save_config(cfg: dict) -> None:
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=2)
+
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+
+@app.route("/api/brand-kit", methods=["GET", "POST"])
+def api_brand_kit():
+    cfg = _load_config()
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        cfg["brand_kit"] = data
+        _save_config(cfg)
+        return jsonify({"ok": True})
+    return jsonify({"brand_kit": cfg.get("brand_kit", {})})
+
+
+@app.route("/api/ai-direct", methods=["POST"])
+def api_ai_direct():
+    try:
+        cfg = _load_config()
+        prompt = request.form.get("prompt", "") or (request.get_json(silent=True) or {}).get("prompt", "")
+        store_name = request.form.get("store_name", "") or (request.get_json(silent=True) or {}).get("store_name", "")
+        address = request.form.get("address", "") or (request.get_json(silent=True) or {}).get("address", "")
+        phones = request.form.get("phones", "") or (request.get_json(silent=True) or {}).get("phones", "")
+        gemini_key = request.form.get("gemini_api_key", "").strip() or cfg.get("gemini_api_key", "")
+        flyer_bytes = None
+        if "flyer_image" in request.files and request.files["flyer_image"].filename:
+            flyer_bytes = request.files["flyer_image"].read()
+
+        result = ai_direct_storyboard(
+            prompt=prompt,
+            gemini_api_key=gemini_key,
+            flyer_bytes=flyer_bytes,
+            store_name=store_name,
+            address=address,
+            phones=phones,
+        )
+        return jsonify({"ok": True, "plan": result})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@app.route("/api/settings", methods=["GET", "POST"])
+def api_settings():
+    cfg = _load_config()
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        for k in ("pexels_api_key", "pixabay_api_key", "gemini_api_key"):
+            if k in data:
+                cfg[k] = str(data[k]).strip()
+        _save_config(cfg)
+        return jsonify({
+            "ok": True,
+            "has_pexels_key": bool(cfg.get("pexels_api_key")),
+            "has_pixabay_key": bool(cfg.get("pixabay_api_key")),
+            "has_gemini_key": bool(cfg.get("gemini_api_key")),
+        })
+    return jsonify({
+        "pexels_api_key": cfg.get("pexels_api_key", ""),
+        "pixabay_api_key": cfg.get("pixabay_api_key", ""),
+        "gemini_api_key": cfg.get("gemini_api_key", ""),
+        "has_pexels_key": bool(cfg.get("pexels_api_key")),
+        "has_pixabay_key": bool(cfg.get("pixabay_api_key")),
+        "has_gemini_key": bool(cfg.get("gemini_api_key")),
+    })
+
+
+JOBS: dict[str, dict] = {}
+JOBS_LOCK = threading.Lock()
+
+
+def _parse_studio_form(req):
+    store_name = req.form.get("store_name", "متجرنا").strip()
+    headline = req.form.get("headline", "أحدث الأجهزة الكهربائية والمنزلية").strip()
+    sub_headline = req.form.get("sub_headline", "أجهزة ذكية • موبايلات • تاب • iPad").strip()
+    badge_text = req.form.get("badge_text", "وجهتكم الأولى للتسوق").strip()
+    showcase_caption = req.form.get("showcase_caption", "تشكيلة متكاملة من أحدث الموديلات العالمية").strip()
+    pillars_title = req.form.get("pillars_title", "مزايا وخيارات دفع مرنة").strip()
+    address = req.form.get("address", "").strip()
+    service_tag = req.form.get("service_tag", "توصيل سريع • ضمان حقيقي • خدمة فورية").strip()
+    phones_raw = req.form.get("phones", "").strip()
+    phones = [p.strip() for p in phones_raw.replace("-", "\n").replace("،", "\n").splitlines() if p.strip()]
+    website = req.form.get("website", "").strip()
+    cta = req.form.get("cta", "اطلب الآن").strip()
+    brands_raw = req.form.get("brands", "iPhone, Samsung, LG, TCL, GREE, Toshiba, Midea, Xiaomi")
+    brands = [b.strip() for b in brands_raw.replace("•", ",").replace("،", ",").split(",") if b.strip()]
+    pillars = [
+        {"title": req.form.get("pillar_1_title", "البيع بالنقد").strip(), "desc": req.form.get("pillar_1_desc", "أسعار منافسة وعروض مستمرة").strip()},
+        {"title": req.form.get("pillar_2_title", "البيع بالأقساط").strip(), "desc": req.form.get("pillar_2_desc", "دفعات ميسّرة تناسب الجميع").strip()},
+        {"title": req.form.get("pillar_3_title", "البيع بالجملة").strip(), "desc": req.form.get("pillar_3_desc", "تجهيز خاص للمحال والتجار").strip()},
+    ]
+    default_scripts = [
+        f"أهلاً بكم في {store_name}! {badge_text}.",
+        f"نوفر لكم {headline}، {sub_headline}، من أشهر الماركات العالمية.",
+        f"ومتوفر لدينا {'، '.join(p['title'] for p in pillars if p['title'])} بأفضل الأسعار!",
+        f"عنواننا: {address or store_name}. {service_tag}.",
+        f"{cta} وتواصل معنا عبر الأرقام الظاهرة على الشاشة!",
+    ]
+    scene_scripts = [req.form.get(f"script_{i}", "").strip() or default_scripts[i] for i in range(5)]
+    logo_bytes = req.files["logo_image"].read() if "logo_image" in req.files and req.files["logo_image"].filename else None
+    showcase_bytes = req.files["showcase_image"].read() if "showcase_image" in req.files and req.files["showcase_image"].filename else None
+    custom_music_bytes = req.files["music_file"].read() if "music_file" in req.files and req.files["music_file"].filename else None
+    scene_images = {}
+    for idx in range(4):
+        fkey = f"scene_image_{idx}"
+        if fkey in req.files and req.files[fkey].filename:
+            scene_images[idx] = req.files[fkey].read()
+    return {
+        "store_name": store_name, "headline": headline, "sub_headline": sub_headline,
+        "badge_text": badge_text, "showcase_caption": showcase_caption, "pillars_title": pillars_title,
+        "address": address, "service_tag": service_tag, "phones": phones, "website": website,
+        "cta": cta, "brands": brands, "pillars": pillars, "scene_scripts": scene_scripts,
+        "voice": req.form.get("voice", "ar-IQ-BasselNeural"), "rate": req.form.get("rate", "+6%"),
+        "pitch": req.form.get("pitch", "+0Hz"), "music_style": req.form.get("music_style", "luxury_ambient"),
+        "enable_sfx": req.form.get("enable_sfx", "true").lower() == "true",
+        "aspect": req.form.get("aspect", "9:16"), "theme_name": req.form.get("theme", "luxury_noir_gold"),
+        "template_layout": req.form.get("template_layout", "corporate_showcase"),
+        "auto_brand_color": req.form.get("auto_brand_color", "false").lower() == "true",
+        "enable_captions": req.form.get("enable_captions", "true").lower() == "true",
+        "show_watermark": req.form.get("show_watermark", "true").lower() == "true",
+        "logo_bytes": logo_bytes, "showcase_bytes": showcase_bytes,
+        "custom_music_bytes": custom_music_bytes, "scene_images": scene_images,
+    }
+
+
+@app.route("/api/preview-html", methods=["POST"])
+def api_preview_html():
+    try:
+        p = _parse_studio_form(request)
+        html_str = build_preview_html(
+            store_name=p["store_name"], headline=p["headline"], sub_headline=p["sub_headline"],
+            badge_text=p["badge_text"], showcase_caption=p["showcase_caption"], pillars_title=p["pillars_title"],
+            pillars=p["pillars"], brands=p["brands"], address=p["address"], service_tag=p["service_tag"],
+            phones=p["phones"], website=p["website"], cta=p["cta"], aspect=p["aspect"],
+            theme_name=p["theme_name"], template_layout=p["template_layout"],
+            auto_brand_color=p["auto_brand_color"], enable_captions=p["enable_captions"],
+            show_watermark=p["show_watermark"], scene_scripts=p["scene_scripts"],
+            showcase_bytes=p["showcase_bytes"], scene_images=p["scene_images"], logo_bytes=p["logo_bytes"],
+        )
+        return jsonify({"ok": True, "html": html_str, "aspect": p["aspect"]})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+def _cleanup_old_outputs(max_files: int = 30, max_age_hours: int = 12) -> None:
+    """Keep cloud storage clean when multiple friends test the studio."""
+    try:
+        now = time.time()
+        files = []
+        for name in os.listdir(OUTPUT_DIR):
+            if name.startswith("tutorial_"):
+                continue  # keep tutorial videos
+            full = os.path.join(OUTPUT_DIR, name)
+            if os.path.isfile(full) and name.endswith((".mp4", ".mp3", ".png")):
+                files.append((os.path.getmtime(full), full))
+        files.sort(reverse=True)
+        for idx, (mtime, full) in enumerate(files):
+            if idx >= max_files or (now - mtime) > max_age_hours * 3600:
+                try:
+                    os.remove(full)
+                except OSError:
+                    pass
+    except Exception:
+        pass
+
+
+@app.route("/api/health", methods=["GET"])
+def api_health():
+    return jsonify({"ok": True, "status": "healthy", "service": "store_ad_studio_pro"})
+
+
+@app.route("/api/generate-studio-async", methods=["POST"])
+def api_generate_studio_async():
+    _cleanup_old_outputs()
+    p = _parse_studio_form(request)
+    job_id = uuid.uuid4().hex[:12]
+    with JOBS_LOCK:
+        JOBS[job_id] = {"status": "running", "progress": 4, "stage": "جاري توليد التعليق الصوتي وهندسة الموسيقى..."}
+
+    def worker():
+        try:
+            audio_master = build_synced_master_audio(
+                scene_texts=p["scene_scripts"], output_dir=OUTPUT_DIR, voice=p["voice"],
+                rate=p["rate"], pitch=p["pitch"], music_style=p["music_style"],
+                custom_music_bytes=p["custom_music_bytes"], enable_sfx=p["enable_sfx"],
+            )
+            with JOBS_LOCK:
+                JOBS[job_id].update({"progress": 22, "stage": "تم تجهيز الصوت الماستر • جاري تصيير المشاهد..."})
+
+            def on_prog(done, total):
+                pct = 22 + int((done / max(total, 1)) * 75)
+                with JOBS_LOCK:
+                    JOBS[job_id].update({"progress": min(97, pct), "stage": f"جاري تصيير الإطارات ({done}/{total})..."})
+
+            video_res = render_studio_html_video(
+                output_dir=OUTPUT_DIR, master_audio_path=audio_master["audio_path"],
+                scene_bounds=audio_master["scenes"], store_name=p["store_name"],
+                headline=p["headline"], sub_headline=p["sub_headline"], badge_text=p["badge_text"],
+                showcase_caption=p["showcase_caption"], pillars_title=p["pillars_title"],
+                pillars=p["pillars"], brands=p["brands"], address=p["address"],
+                service_tag=p["service_tag"], phones=p["phones"], website=p["website"],
+                cta=p["cta"], aspect=p["aspect"], theme_name=p["theme_name"],
+                template_layout=p["template_layout"], auto_brand_color=p["auto_brand_color"],
+                enable_captions=p["enable_captions"], show_watermark=p["show_watermark"],
+                scene_scripts=p["scene_scripts"], showcase_bytes=p["showcase_bytes"],
+                scene_images=p["scene_images"], logo_bytes=p["logo_bytes"], on_progress=on_prog,
+            )
+            video_res["url"] = f"/outputs/{video_res['filename']}"
+            with JOBS_LOCK:
+                JOBS[job_id] = {
+                    "status": "done", "progress": 100, "stage": "تم إنتاج الفيديو بنجاح!",
+                    "video": video_res,
+                    "audio": {"filename": audio_master["audio_filename"], "url": f"/outputs/{audio_master['audio_filename']}"},
+                    "timeline": audio_master["scenes"],
+                }
+        except Exception as exc:
+            with JOBS_LOCK:
+                JOBS[job_id] = {"status": "error", "progress": 0, "stage": "حدث خطأ", "error": str(exc)}
+
+    threading.Thread(target=worker, daemon=True).start()
+    return jsonify({"ok": True, "job_id": job_id})
+
+
+@app.route("/api/job/<job_id>", methods=["GET"])
+def api_job_status(job_id):
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+    if not job:
+        return jsonify({"ok": False, "error": "المهمة غير موجودة"}), 404
+    return jsonify({"ok": True, "job": job})
+
+
+@app.route("/api/outputs/<path:filename>", methods=["DELETE"])
+def api_delete_output(filename):
+    safe = os.path.basename(filename)
+    target = os.path.join(OUTPUT_DIR, safe)
+    if not os.path.exists(target):
+        return jsonify({"ok": False, "error": "الملف غير موجود"}), 404
+    os.remove(target)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/studio-themes", methods=["GET"])
+def api_studio_themes():
+    return jsonify({
+        "themes": [
+            {"id": k, "label": v["label"], "accent": v["accent"], "bg1": v["bg1"], "bg3": v["bg3"]}
+            for k, v in STUDIO_THEMES.items()
+        ]
+    })
+
+
+@app.route("/api/generate-studio", methods=["POST"])
+def api_generate_studio():
+    """World-class HTML5/CSS3/SVG + Auto-Ducked Music + SFX + Exact Per-Scene Voiceover Sync."""
+    try:
+        store_name = request.form.get("store_name", "متجرنا").strip()
+        headline = request.form.get("headline", "أحدث الأجهزة الكهربائية والمنزلية").strip()
+        sub_headline = request.form.get("sub_headline", "أجهزة ذكية • موبايلات • تاب • iPad").strip()
+        badge_text = request.form.get("badge_text", "وجهتكم الأولى للتسوق").strip()
+        showcase_caption = request.form.get("showcase_caption", "تشكيلة متكاملة من أحدث الموديلات العالمية").strip()
+        pillars_title = request.form.get("pillars_title", "مزايا وخيارات دفع مرنة").strip()
+        address = request.form.get("address", "").strip()
+        service_tag = request.form.get("service_tag", "توصيل سريع • ضمان حقيقي • خدمة فورية").strip()
+        phones_raw = request.form.get("phones", "").strip()
+        phones = [p.strip() for p in phones_raw.replace("-", "\n").replace("،", "\n").splitlines() if p.strip()]
+        website = request.form.get("website", "").strip()
+        cta = request.form.get("cta", "اطلب الآن").strip()
+        brands_raw = request.form.get("brands", "iPhone, Samsung, LG, TCL, GREE, Toshiba, Midea, Xiaomi")
+        brands = [b.strip() for b in brands_raw.replace("•", ",").replace("،", ",").split(",") if b.strip()]
+
+        pillars = [
+            {
+                "title": request.form.get("pillar_1_title", "البيع بالنقد").strip(),
+                "desc": request.form.get("pillar_1_desc", "أسعار منافسة وعروض مستمرة").strip(),
+            },
+            {
+                "title": request.form.get("pillar_2_title", "البيع بالأقساط").strip(),
+                "desc": request.form.get("pillar_2_desc", "دفعات ميسّرة تناسب الجميع").strip(),
+            },
+            {
+                "title": request.form.get("pillar_3_title", "البيع بالجملة").strip(),
+                "desc": request.form.get("pillar_3_desc", "تجهيز خاص للمحال والتجار").strip(),
+            },
+        ]
+
+        # 5 per-scene narration scripts (for exact frame-accurate sync!)
+        default_scripts = [
+            f"أهلاً بكم في {store_name}! {badge_text}.",
+            f"نوفر لكم {headline}، {sub_headline}، من أشهر الماركات العالمية.",
+            f"ومتوفر لدينا {'، '.join(p['title'] for p in pillars if p['title'])} بأفضل الأسعار!",
+            f"عنواننا: {address or store_name}. {service_tag}.",
+            f"{cta} وتواصل معنا عبر الأرقام الظاهرة على الشاشة!",
+        ]
+        scene_scripts = []
+        for idx in range(5):
+            val = request.form.get(f"script_{idx}", "").strip()
+            scene_scripts.append(val if val else default_scripts[idx])
+
+        voice = request.form.get("voice", "ar-IQ-BasselNeural")
+        rate = request.form.get("rate", "+6%")
+        pitch = request.form.get("pitch", "+0Hz")
+        music_style = request.form.get("music_style", "luxury_ambient")
+        enable_sfx = request.form.get("enable_sfx", "true").lower() == "true"
+        aspect = request.form.get("aspect", "9:16")
+        theme_name = request.form.get("theme", "luxury_noir_gold")
+        template_layout = request.form.get("template_layout", "corporate_showcase")
+        auto_brand_color = request.form.get("auto_brand_color", "false").lower() == "true"
+        enable_captions = request.form.get("enable_captions", "true").lower() == "true"
+        show_watermark = request.form.get("show_watermark", "true").lower() == "true"
+
+        logo_bytes = request.files["logo_image"].read() if "logo_image" in request.files and request.files["logo_image"].filename else None
+        showcase_bytes = request.files["showcase_image"].read() if "showcase_image" in request.files and request.files["showcase_image"].filename else None
+        scene_images = {}
+        for idx in range(4):
+            fkey = f"scene_image_{idx}"
+            if fkey in request.files and request.files[fkey].filename:
+                scene_images[idx] = request.files[fkey].read()
+
+        audio_master = build_synced_master_audio(
+            scene_texts=scene_scripts,
+            output_dir=OUTPUT_DIR,
+            voice=voice,
+            rate=rate,
+            pitch=pitch,
+            music_style=music_style,
+            enable_sfx=enable_sfx,
+        )
+
+        video_res = render_studio_html_video(
+            output_dir=OUTPUT_DIR,
+            master_audio_path=audio_master["audio_path"],
+            scene_bounds=audio_master["scenes"],
+            store_name=store_name,
+            headline=headline,
+            sub_headline=sub_headline,
+            badge_text=badge_text,
+            showcase_caption=showcase_caption,
+            pillars_title=pillars_title,
+            pillars=pillars,
+            brands=brands,
+            address=address,
+            service_tag=service_tag,
+            phones=phones,
+            website=website,
+            cta=cta,
+            aspect=aspect,
+            theme_name=theme_name,
+            template_layout=template_layout,
+            auto_brand_color=auto_brand_color,
+            enable_captions=enable_captions,
+            show_watermark=show_watermark,
+            scene_scripts=scene_scripts,
+            showcase_bytes=showcase_bytes,
+            scene_images=scene_images,
+            logo_bytes=logo_bytes,
+        )
+        video_res["url"] = f"/outputs/{video_res['filename']}"
+        audio_url = f"/outputs/{audio_master['audio_filename']}"
+        return jsonify({
+            "ok": True,
+            "video": video_res,
+            "audio": {"filename": audio_master["audio_filename"], "url": audio_url},
+            "timeline": audio_master["scenes"],
+        })
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@app.route("/api/voices", methods=["GET"])
+def list_voices():
+    return jsonify({"voices": ARABIC_VOICES})
+
+
+@app.route("/api/generate-script", methods=["POST"])
+def api_generate_script():
+    data = request.get_json(silent=True) or {}
+    script = generate_ad_script(
+        store_name=data.get("store_name", ""),
+        product_name=data.get("product_name", ""),
+        price=data.get("price", ""),
+        old_price=data.get("old_price", ""),
+        discount=data.get("discount", ""),
+        cta=data.get("cta", "اطلب الآن"),
+        tone=data.get("tone", "energetic"),
+        ad_type=data.get("ad_type", "general_store"),
+        address=data.get("address", ""),
+    )
+    return jsonify({"script": script})
+
+
+@app.route("/api/generate-image", methods=["POST"])
+def api_generate_image():
+    try:
+        product_bytes = None
+        if "product_image" in request.files:
+            file = request.files["product_image"]
+            if file and file.filename:
+                product_bytes = file.read()
+
+        use_ai = request.form.get("use_ai_image", "false").lower() == "true"
+
+        result = generate_ad_image(
+            output_dir=OUTPUT_DIR,
+            store_name=request.form.get("store_name", "متجري"),
+            product_name=request.form.get("product_name", "منتج مميز"),
+            subtitle=request.form.get("subtitle", ""),
+            price=request.form.get("price", ""),
+            old_price=request.form.get("old_price", ""),
+            discount=request.form.get("discount", ""),
+            cta=request.form.get("cta", "اطلب الآن"),
+            contact=request.form.get("contact", ""),
+            aspect=request.form.get("aspect", "1:1"),
+            theme_name=request.form.get("theme", "luxury_gold"),
+            product_image_bytes=product_bytes,
+            ai_prompt=request.form.get("ai_prompt", ""),
+            use_ai_image=use_ai,
+        )
+        result["url"] = f"/outputs/{result['filename']}"
+        return jsonify({"ok": True, "image": result})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@app.route("/api/generate-audio", methods=["POST"])
+def api_generate_audio():
+    data = request.get_json(silent=True) or {}
+    text = data.get("text", "")
+    voice = data.get("voice", "ar-IQ-BasselNeural")
+    rate = data.get("rate", "+0%")
+    pitch = data.get("pitch", "+0Hz")
+    try:
+        result = generate_voiceover(
+            text=text,
+            output_dir=OUTPUT_DIR,
+            voice=voice,
+            rate=rate,
+            pitch=pitch,
+        )
+        result["url"] = f"/outputs/{result['filename']}"
+        return jsonify({"ok": True, "audio": result})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@app.route("/api/build-from-prompt", methods=["POST"])
+def api_build_from_prompt():
+    data = request.get_json(silent=True) or {}
+    result = parse_prompt_to_storyboard(
+        full_prompt=data.get("full_prompt", ""),
+        store_name=data.get("store_name", ""),
+        contact=data.get("contact", ""),
+        address=data.get("address", ""),
+        cta=data.get("cta", "اطلب الآن"),
+    )
+    return jsonify(result)
+
+
+@app.route("/api/default-scenes", methods=["POST"])
+def api_default_scenes():
+    data = request.get_json(silent=True) or {}
+    scenes = build_default_scenes(
+        store_name=data.get("store_name", ""),
+        product_name=data.get("product_name", ""),
+        subtitle=data.get("subtitle", ""),
+        price=data.get("price", ""),
+        discount=data.get("discount", ""),
+        address=data.get("address", ""),
+        cta=data.get("cta", "اطلب الآن"),
+        contact=data.get("contact", ""),
+        ad_type=data.get("ad_type", "general_store"),
+    )
+    return jsonify({"scenes": scenes})
+
+
+@app.route("/api/generate-reel", methods=["POST"])
+def api_generate_reel():
+    try:
+        store_name = request.form.get("store_name", "متجري")
+        product_name = request.form.get("product_name", "منتج مميز")
+        subtitle = request.form.get("subtitle", "")
+        price = request.form.get("price", "")
+        old_price = request.form.get("old_price", "")
+        discount = request.form.get("discount", "")
+        cta = request.form.get("cta", "اطلب الآن")
+        contact = request.form.get("contact", "")
+        address = request.form.get("address", "")
+        aspect = request.form.get("aspect", "9:16")
+        theme_name = request.form.get("theme", "luxury_gold")
+
+        full_prompt = request.form.get("full_prompt", "").strip()
+        ad_type = request.form.get("ad_type", "general_store")
+        scenes_raw = request.form.get("scenes_json", "")
+        parsed_prompt = None
+        if scenes_raw.strip():
+            scenes = json.loads(scenes_raw)
+        elif full_prompt:
+            parsed_prompt = parse_prompt_to_storyboard(
+                full_prompt=full_prompt,
+                store_name=store_name,
+                contact=contact,
+                address=address,
+                cta=cta,
+            )
+            scenes = parsed_prompt["scenes"]
+        else:
+            scenes = build_default_scenes(
+                store_name=store_name,
+                product_name=product_name,
+                subtitle=subtitle,
+                price=price,
+                discount=discount,
+                address=address,
+                cta=cta,
+                contact=contact,
+                ad_type=ad_type,
+            )
+
+        scene_uploads = {}
+        for idx in range(len(scenes)):
+            fkey = f"scene_image_{idx}"
+            if fkey in request.files:
+                f = request.files[fkey]
+                if f and f.filename:
+                    scene_uploads[idx] = (f.read(), f.filename)
+
+        cfg = _load_config()
+        video_source = request.form.get("video_source", "pixabay")
+        pexels_key = request.form.get("pexels_api_key", "").strip() or cfg.get("pexels_api_key", "")
+        pixabay_key = request.form.get("pixabay_api_key", "").strip() or cfg.get("pixabay_api_key", "")
+
+        logo_bytes = None
+        if "logo_image" in request.files:
+            lf = request.files["logo_image"]
+            if lf and lf.filename:
+                logo_bytes = lf.read()
+
+        voice = request.form.get("voice", "ar-IQ-BasselNeural")
+        rate = request.form.get("rate", "+5%")
+        pitch = request.form.get("pitch", "+0Hz")
+        script_text = request.form.get("text", "").strip()
+        if not script_text and parsed_prompt:
+            script_text = parsed_prompt["voice_script"]
+        elif not script_text and full_prompt:
+            script_text = parse_prompt_to_storyboard(full_prompt, store_name, contact, address, cta)["voice_script"]
+        elif not script_text:
+            script_text = generate_ad_script(
+                store_name=store_name,
+                product_name=product_name,
+                price=price,
+                old_price=old_price,
+                discount=discount,
+                cta=cta,
+                tone=request.form.get("tone", "energetic"),
+                ad_type=ad_type,
+                address=address,
+            )
+
+        audio_res = generate_voiceover(
+            text=script_text,
+            output_dir=OUTPUT_DIR,
+            voice=voice,
+            rate=rate,
+            pitch=pitch,
+        )
+        audio_res["url"] = f"/outputs/{audio_res['filename']}"
+
+        if video_source == "motion_graphics":
+            scene_images = {}
+            for idx_u, (up_bytes, up_name) in scene_uploads.items():
+                ext = os.path.splitext(up_name.lower())[1]
+                if ext not in (".mp4", ".mov", ".webm", ".mkv", ".avi"):
+                    scene_images[idx_u] = up_bytes
+
+            showcase_bytes = None
+            if "product_image" in request.files and request.files["product_image"].filename:
+                showcase_bytes = request.files["product_image"].read()
+
+            headline = scenes[0].get("caption_title", "") if scenes else "أحدث الأجهزة والمنتجات"
+            sub_headline = scenes[1].get("caption_title", "") if len(scenes) > 1 else subtitle
+            # Proportional scene durations so speech aligns naturally with the 5 scenes
+            scene_durations = [0.16, 0.28, 0.22, 0.18, 0.16]
+            video_res = generate_motion_graphics_ad(
+                output_dir=OUTPUT_DIR,
+                audio_path=audio_res["path"],
+                store_name=store_name,
+                headline=headline or "أحدث الأجهزة والمنتجات",
+                sub_headline=sub_headline or "تشكيلة متكاملة وأسعار منافسة",
+                address=address,
+                contact=contact,
+                cta=cta,
+                aspect=aspect,
+                theme_name=theme_name,
+                showcase_bytes=showcase_bytes,
+                scene_images=scene_images,
+                scene_durations=scene_durations,
+                logo_bytes=logo_bytes,
+            )
+        else:
+            video_res = generate_multi_scene_video(
+                output_dir=OUTPUT_DIR,
+                audio_path=audio_res["path"],
+                scenes=scenes,
+                store_name=store_name,
+                contact=contact,
+                address=address,
+                cta=cta,
+                aspect=aspect,
+                theme_name=theme_name,
+                scene_uploads=scene_uploads,
+                logo_bytes=logo_bytes,
+                video_source=video_source,
+                pexels_api_key=pexels_key,
+                pixabay_api_key=pixabay_key,
+            )
+        video_res["url"] = f"/outputs/{video_res['filename']}"
+        return jsonify({"ok": True, "video": video_res, "audio": audio_res})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@app.route("/api/generate-video", methods=["POST"])
+def api_generate_video():
+    try:
+        product_bytes = None
+        if "product_image" in request.files:
+            file = request.files["product_image"]
+            if file and file.filename:
+                product_bytes = file.read()
+
+        store_name = request.form.get("store_name", "متجري")
+        product_name = request.form.get("product_name", "منتج مميز")
+        subtitle = request.form.get("subtitle", "")
+        price = request.form.get("price", "")
+        old_price = request.form.get("old_price", "")
+        discount = request.form.get("discount", "")
+        cta = request.form.get("cta", "اطلب الآن")
+        contact = request.form.get("contact", "")
+        aspect = request.form.get("aspect", "9:16")
+        theme_name = request.form.get("theme", "luxury_gold")
+        use_ai = request.form.get("use_ai_image", "false").lower() == "true"
+        ai_prompt = request.form.get("ai_prompt", "")
+
+        voice = request.form.get("voice", "ar-IQ-BasselNeural")
+        rate = request.form.get("rate", "+5%")
+        pitch = request.form.get("pitch", "+0Hz")
+        script_text = request.form.get("text", "").strip()
+        if not script_text and parsed_prompt:
+            script_text = parsed_prompt["voice_script"]
+        elif not script_text and full_prompt:
+            script_text = parse_prompt_to_storyboard(full_prompt, store_name, contact, address, cta)["voice_script"]
+        elif not script_text:
+            script_text = generate_ad_script(
+                store_name=store_name,
+                product_name=product_name,
+                price=price,
+                old_price=old_price,
+                discount=discount,
+                cta=cta,
+                tone=request.form.get("tone", "energetic"),
+                ad_type=ad_type,
+                address=address,
+            )
+
+        audio_res = generate_voiceover(
+            text=script_text,
+            output_dir=OUTPUT_DIR,
+            voice=voice,
+            rate=rate,
+            pitch=pitch,
+        )
+        audio_res["url"] = f"/outputs/{audio_res['filename']}"
+
+        video_res = generate_ad_video(
+            output_dir=OUTPUT_DIR,
+            audio_path=audio_res["path"],
+            store_name=store_name,
+            product_name=product_name,
+            subtitle=subtitle,
+            price=price,
+            old_price=old_price,
+            discount=discount,
+            cta=cta,
+            contact=contact,
+            aspect=aspect,
+            theme_name=theme_name,
+            product_image_bytes=product_bytes,
+            ai_prompt=ai_prompt,
+            use_ai_image=use_ai,
+        )
+        video_res["url"] = f"/outputs/{video_res['filename']}"
+        return jsonify({"ok": True, "video": video_res, "audio": audio_res})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@app.route("/api/outputs", methods=["GET"])
+def api_list_outputs():
+    items = []
+    for name in sorted(os.listdir(OUTPUT_DIR), reverse=True):
+        if name.endswith((".mp4", ".png", ".mp3")):
+            full = os.path.join(OUTPUT_DIR, name)
+            ftype = "video" if name.endswith(".mp4") else ("image" if name.endswith(".png") else "audio")
+            items.append({
+                "filename": name,
+                "url": f"/outputs/{name}",
+                "type": ftype,
+                "size_bytes": os.path.getsize(full),
+            })
+    return jsonify({"items": items[:30]})
+
+
+@app.route("/outputs/<path:filename>")
+def serve_output(filename):
+    return send_from_directory(OUTPUT_DIR, filename)
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5455))
+    app.run(host="0.0.0.0", port=port, debug=False)
