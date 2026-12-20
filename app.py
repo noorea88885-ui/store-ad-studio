@@ -154,14 +154,17 @@ def _parse_studio_form(req):
         fkey = f"scene_image_{idx}"
         if fkey in req.files and req.files[fkey].filename:
             scene_images[idx] = req.files[fkey].read()
+    cfg = _load_config()
+    gemini_key = req.form.get("gemini_api_key", "").strip() or cfg.get("gemini_api_key", "")
     return {
         "store_name": store_name, "headline": headline, "sub_headline": sub_headline,
         "badge_text": badge_text, "showcase_caption": showcase_caption, "pillars_title": pillars_title,
         "address": address, "service_tag": service_tag, "phones": phones, "website": website,
         "cta": cta, "brands": brands, "pillars": pillars, "scene_scripts": scene_scripts,
-        "voice": req.form.get("voice", "ar-IQ-BasselNeural"), "rate": req.form.get("rate", "+6%"),
+        "voice": req.form.get("voice", "gemini:Charon"), "rate": req.form.get("rate", "+6%"),
         "pitch": req.form.get("pitch", "+0Hz"), "music_style": req.form.get("music_style", "luxury_ambient"),
         "enable_sfx": req.form.get("enable_sfx", "true").lower() == "true",
+        "gemini_api_key": gemini_key,
         "aspect": req.form.get("aspect", "9:16"), "theme_name": req.form.get("theme", "luxury_noir_gold"),
         "template_layout": req.form.get("template_layout", "corporate_showcase"),
         "auto_brand_color": req.form.get("auto_brand_color", "false").lower() == "true",
@@ -232,6 +235,7 @@ def api_generate_studio_async():
                 scene_texts=p["scene_scripts"], output_dir=OUTPUT_DIR, voice=p["voice"],
                 rate=p["rate"], pitch=p["pitch"], music_style=p["music_style"],
                 custom_music_bytes=p["custom_music_bytes"], enable_sfx=p["enable_sfx"],
+                gemini_api_key=p["gemini_api_key"],
             )
             with JOBS_LOCK:
                 JOBS[job_id].update({"progress": 22, "stage": "تم تجهيز الصوت الماستر • جاري تصيير المشاهد..."})
@@ -366,6 +370,8 @@ def api_generate_studio():
             if fkey in request.files and request.files[fkey].filename:
                 scene_images[idx] = request.files[fkey].read()
 
+        cfg_g = _load_config()
+        gemini_key_s = request.form.get("gemini_api_key", "").strip() or cfg_g.get("gemini_api_key", "")
         audio_master = build_synced_master_audio(
             scene_texts=scene_scripts,
             output_dir=OUTPUT_DIR,
@@ -374,6 +380,7 @@ def api_generate_studio():
             pitch=pitch,
             music_style=music_style,
             enable_sfx=enable_sfx,
+            gemini_api_key=gemini_key_s,
         )
 
         video_res = render_studio_html_video(
