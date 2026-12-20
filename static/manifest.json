@@ -1,0 +1,15 @@
+{
+  "name": "استوديو إعلانات Pro",
+  "short_name": "إعلانات Pro",
+  "description": "أداة احترافية لإنتاج إعلانات الموشن جرافيك الفيديو والتعليق الصوتي العربي",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07090f",
+  "theme_color": "#e8b954",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    { "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,0 +1,450 @@
+const $ = (id) => document.getElementById(id);
+let selectedTheme = "luxury_noir_gold";
+
+let lastVideoUrl = "";
+let lastVideoName = "";
+let deferredInstallPrompt = null;
+
+function updateShareButtons(url, name) {
+  lastVideoUrl = url;
+  lastVideoName = name;
+  ["btnShareVideo", "mBtnShare"].forEach((id) => {
+    const b = $(id);
+    if (b) b.classList.remove("disabled");
+  });
+}
+
+async function shareLatestVideo() {
+  if (!lastVideoUrl) return;
+  try {
+    const fullUrl = new URL(lastVideoUrl, window.location.origin).href;
+    if (navigator.share) {
+      const resp = await fetch(lastVideoUrl);
+      const blob = await resp.blob();
+      const file = new File([blob], lastVideoName || "store_ad.mp4", { type: "video/mp4" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: "إعلان فيديو احترافي", files: [file] });
+        return;
+      }
+      await navigator.share({ title: "إعلان فيديو احترافي", url: fullUrl });
+      return;
+    }
+    await navigator.clipboard.writeText(fullUrl);
+    showToast("تم نسخ رابط الفيديو للمشاركة 📋");
+  } catch (e) {
+    // user cancelled share
+  }
+}
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const mb = $("mBtnInstall");
+  if (mb) mb.style.display = "inline-flex";
+});
+
+$("mBtnInstall").addEventListener("click", async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  $("mBtnInstall").style.display = "none";
+});
+
+$("btnShareVideo").addEventListener("click", shareLatestVideo);
+$("mBtnShare").addEventListener("click", shareLatestVideo);
+$("mBtnProduce").addEventListener("click", produceStudioVideo);
+
+function showToast(msg) {
+  const toast = $("toast");
+  toast.textContent = msg;
+  toast.classList.add("show");
+  setTimeout(() => toast.classList.remove("show"), 3600);
+}
+
+async function loadThemes() {
+  try {
+    const res = await fetch("/api/studio-themes");
+    const data = await res.json();
+    const box = $("themeSwatches");
+    box.innerHTML = "";
+    data.themes.forEach((t) => {
+      const card = document.createElement("div");
+      card.className = "theme-card" + (t.id === selectedTheme ? " active" : "");
+      card.innerHTML = `
+        <div class="theme-swatch" style="background:linear-gradient(135deg, ${t.bg3}, ${t.accent});"></div>
+        <div class="theme-name">${t.label}</div>
+      `;
+      card.addEventListener("click", () => {
+        selectedTheme = t.id;
+        box.querySelectorAll(".theme-card").forEach((c) => c.classList.remove("active"));
+        card.classList.add("active");
+      });
+      box.appendChild(card);
+    });
+  } catch (e) {
+    // silent
+  }
+}
+
+async function loadVoices() {
+  try {
+    const res = await fetch("/api/voices");
+    const data = await res.json();
+    const sel = $("voiceSelect");
+    sel.innerHTML = "";
+    data.voices.forEach((v) => {
+      const opt = document.createElement("option");
+      opt.value = v.id;
+      opt.textContent = v.name;
+      sel.appendChild(opt);
+    });
+  } catch (e) {
+    showToast("تعذر تحميل قائمة الأصوات");
+  }
+}
+
+async function loadHistory() {
+  try {
+    const res = await fetch("/api/outputs");
+    const data = await res.json();
+    const list = $("historyList");
+    list.innerHTML = "";
+    if (!data.items.length) {
+      list.innerHTML = '<div class="placeholder">لا توجد ملفات بعد</div>';
+      return;
+    }
+    data.items.forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "history-item";
+      const icon = item.type === "video" ? "🎬" : (item.type === "image" ? "🖼️" : "🎙️");
+      const mb = item.size_bytes > 1048576
+        ? (item.size_bytes / 1048576).toFixed(2) + " MB"
+        : Math.round(item.size_bytes / 1024) + " KB";
+      row.innerHTML = `
+        <span>${icon} ${item.filename} (${mb})</span>
+        <div style="display:flex; gap:6px;">
+          ${item.type === "video" ? `<button class="btn btn-outline btn-sm" data-play="${item.url}" data-name="${item.filename}">تشغيل</button>` : ""}
+          <a class="btn btn-outline btn-sm" href="${item.url}" download="${item.filename}">تحميل</a>
+          <button class="btn btn-outline btn-sm" data-del="${item.filename}" title="حذف">🗑️</button>
+        </div>
+      `;
+      list.appendChild(row);
+    });
+    list.querySelectorAll("button[data-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const fname = btn.dataset.del;
+        const r = await fetch(`/api/outputs/${encodeURIComponent(fname)}`, { method: "DELETE" });
+        if ((await r.json()).ok) {
+          showToast("تم حذف الملف 🗑️");
+          loadHistory();
+        }
+      });
+    });
+    list.querySelectorAll("button[data-play]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const url = btn.dataset.play;
+        $("videoPreviewBox").innerHTML = `<video controls autoplay playsinline src="${url}?t=${Date.now()}"></video>`;
+        const dl = $("downloadVideoLink");
+        dl.href = url;
+        dl.setAttribute("download", btn.dataset.name);
+        dl.classList.remove("disabled");
+        updateShareButtons(url, btn.dataset.name);
+      });
+    });
+  } catch (e) {
+    // silent
+  }
+}
+
+function autoBuildScripts() {
+  const store = $("storeName").value.trim() || "متجرنا";
+  const badge = $("badgeText").value.trim() || "كل ما تحتاجه بمكان واحد";
+  const head = $("headline").value.trim() || "أحدث الأجهزة والمنتجات";
+  const sub = $("subHeadline").value.trim();
+  const p1 = $("p1t").value.trim();
+  const p2 = $("p2t").value.trim();
+  const p3 = $("p3t").value.trim();
+  const addr = $("address").value.trim();
+  const srv = $("serviceTag").value.trim();
+  const cta = $("cta").value.trim() || "اطلب الآن";
+  const pillars = [p1, p2, p3].filter(Boolean).join("، ");
+
+  $("script0").value = `أهلاً بكم في ${store}! ${badge}.`;
+  $("script1").value = `نوفر لكم ${head}${sub ? "، " + sub : ""}، من أشهر الماركات العالمية.`;
+  $("script2").value = `ومتوفر لدينا ${pillars} بأفضل الأسعار وضمان حقيقي!`;
+  $("script3").value = `عنواننا: ${addr || store}${srv ? "، مع " + srv : ""}.`;
+  $("script4").value = `${cta} وتواصل معنا عبر الأرقام الظاهرة على الشاشة!`;
+  showToast("تم تحديث نصوص المشاهد الـ 5 تلقائياً ✨");
+}
+
+function collectStudioFormData() {
+  const form = new FormData();
+  form.append("theme", selectedTheme);
+  form.append("template_layout", $("templateLayout").value);
+  form.append("aspect", $("aspect").value);
+  form.append("auto_brand_color", $("autoBrandColor").checked ? "true" : "false");
+  form.append("enable_captions", $("enableCaptions").checked ? "true" : "false");
+  form.append("show_watermark", $("showWatermark").checked ? "true" : "false");
+
+  form.append("store_name", $("storeName").value);
+  form.append("badge_text", $("badgeText").value);
+  form.append("headline", $("headline").value);
+  form.append("sub_headline", $("subHeadline").value);
+  form.append("brands", $("brands").value);
+  form.append("address", $("address").value);
+  form.append("phones", $("phones").value);
+  form.append("website", $("website").value);
+  form.append("service_tag", $("serviceTag").value);
+  form.append("cta", $("cta").value);
+
+  form.append("pillar_1_title", $("p1t").value);
+  form.append("pillar_1_desc", $("p1d").value);
+  form.append("pillar_2_title", $("p2t").value);
+  form.append("pillar_2_desc", $("p2d").value);
+  form.append("pillar_3_title", $("p3t").value);
+  form.append("pillar_3_desc", $("p3d").value);
+
+  form.append("voice", $("voiceSelect").value);
+  form.append("music_style", $("musicStyle").value);
+  form.append("enable_sfx", $("enableSfx").checked ? "true" : "false");
+  const rv = parseInt($("voiceRate").value, 10);
+  form.append("rate", (rv >= 0 ? "+" : "") + rv + "%");
+
+  for (let i = 0; i < 5; i++) form.append(`script_${i}`, $(`script${i}`).value);
+  if ($("logoImage").files[0]) form.append("logo_image", $("logoImage").files[0]);
+  if ($("showcaseImage").files[0]) form.append("showcase_image", $("showcaseImage").files[0]);
+  if ($("sceneImg0").files[0]) form.append("scene_image_0", $("sceneImg0").files[0]);
+  if ($("sceneImg3").files[0]) form.append("scene_image_3", $("sceneImg3").files[0]);
+  if ($("musicFile") && $("musicFile").files[0]) form.append("music_file", $("musicFile").files[0]);
+  return form;
+}
+
+async function openLivePreview() {
+  const btn = $("btnLivePreview");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/preview-html", { method: "POST", body: collectStudioFormData() });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "تعذرت المعاينة");
+    const frame = $("livePreviewFrame");
+    const wrap = frame.parentElement;
+    frame.srcdoc = data.html;
+    $("previewModal").style.display = "grid";
+    const isWide = data.aspect === "16:9";
+    const fw = isWide ? 1280 : (data.aspect === "1:1" ? 1080 : (data.aspect === "9:16_hd" ? 1080 : 720));
+    const fh = isWide ? 720 : (data.aspect === "1:1" ? 1080 : (data.aspect === "9:16_hd" ? 1920 : 1280));
+    frame.style.width = fw + "px";
+    frame.style.height = fh + "px";
+    wrap.style.aspectRatio = `${fw} / ${fh}`;
+    setTimeout(() => {
+      const scale = wrap.clientWidth / fw;
+      frame.style.transform = `scale(${scale})`;
+    }, 30);
+  } catch (err) {
+    showToast("خطأ: " + err.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function produceStudioVideo() {
+  const btnTop = $("btnProduceStudio");
+  const btnBot = $("btnProduceStudioBottom");
+  const pBox = $("renderProgressBox");
+  const rpStage = $("rpStage");
+  const rpPct = $("rpPct");
+  const rpBar = $("rpBar");
+
+  btnTop.disabled = true;
+  btnBot.disabled = true;
+  pBox.style.display = "block";
+  rpStage.textContent = "جاري بدء المهمة...";
+  rpPct.textContent = "0%";
+  rpBar.style.width = "4%";
+
+  try {
+    const res = await fetch("/api/generate-studio-async", { method: "POST", body: collectStudioFormData() });
+    const start = await res.json();
+    if (!start.ok) throw new Error(start.error || "فشل بدء التصيير");
+
+    let job = null;
+    while (true) {
+      await new Promise((r) => setTimeout(r, 900));
+      const jr = await fetch(`/api/job/${start.job_id}`);
+      const jd = await jr.json();
+      if (!jd.ok) throw new Error(jd.error || "انقطعت المهمة");
+      job = jd.job;
+      rpStage.textContent = job.stage || "...";
+      rpPct.textContent = `${job.progress || 0}%`;
+      rpBar.style.width = `${job.progress || 0}%`;
+      if (job.status === "done") break;
+      if (job.status === "error") throw new Error(job.error || "فشل الإنتاج");
+    }
+
+    const vUrl = `${job.video.url}?t=${Date.now()}`;
+    $("videoPreviewBox").innerHTML = `<video controls autoplay playsinline src="${vUrl}"></video>`;
+    const dlV = $("downloadVideoLink");
+    dlV.href = job.video.url;
+    dlV.setAttribute("download", job.video.filename);
+    dlV.classList.remove("disabled");
+    updateShareButtons(job.video.url, job.video.filename);
+
+    if (job.audio) {
+      $("audioPreviewBox").innerHTML = `<audio controls src="${job.audio.url}?t=${Date.now()}"></audio>`;
+      const dlA = $("downloadAudioLink");
+      dlA.href = job.audio.url;
+      dlA.setAttribute("download", job.audio.filename);
+      dlA.classList.remove("disabled");
+    }
+
+    if (job.timeline) {
+      $("timelineInfo").innerHTML = job.timeline
+        .map((s) => `<span class="tl-pill">مشهد ${s.index + 1}: ${s.duration.toFixed(1)}ث</span>`)
+        .join("");
+    }
+
+    showToast(`تم إنتاج الإعلان الاحترافي بنجاح (${job.video.duration} ثانية) 🚀`);
+    loadHistory();
+  } catch (err) {
+    showToast("خطأ: " + err.message);
+  } finally {
+    btnTop.disabled = false;
+    btnBot.disabled = false;
+    setTimeout(() => { pBox.style.display = "none"; }, 2200);
+  }
+}
+
+$("btnLivePreview").addEventListener("click", openLivePreview);
+$("btnClosePreview").addEventListener("click", () => {
+  $("previewModal").style.display = "none";
+  $("livePreviewFrame").srcdoc = "";
+});
+
+$("voiceRate").addEventListener("input", (e) => {
+  const v = parseInt(e.target.value, 10);
+  $("rateVal").textContent = (v > 0 ? "+" : "") + v + "%";
+});
+
+async function loadSettingsAndBrandKit() {
+  try {
+    const sRes = await fetch("/api/settings");
+    const sData = await sRes.json();
+    if (sData.gemini_api_key) $("geminiApiKey").value = sData.gemini_api_key;
+  } catch (e) {}
+  try {
+    const bRes = await fetch("/api/brand-kit");
+    const bData = await bRes.json();
+    const bk = bData.brand_kit || {};
+    if (bk.store_name) $("storeName").value = bk.store_name;
+    if (bk.address) $("address").value = bk.address;
+    if (bk.phones) $("phones").value = bk.phones;
+    if (bk.website) $("website").value = bk.website;
+    if (bk.brands) $("brands").value = bk.brands;
+    if (bk.template_layout) $("templateLayout").value = bk.template_layout;
+    if (bk.voice) $("voiceSelect").value = bk.voice;
+    if (bk.music_style) $("musicStyle").value = bk.music_style;
+    if (bk.theme) {
+      selectedTheme = bk.theme;
+      loadThemes();
+    }
+  } catch (e) {}
+}
+
+async function saveBrandKit() {
+  const payload = {
+    store_name: $("storeName").value,
+    address: $("address").value,
+    phones: $("phones").value,
+    website: $("website").value,
+    brands: $("brands").value,
+    template_layout: $("templateLayout").value,
+    theme: selectedTheme,
+    voice: $("voiceSelect").value,
+    music_style: $("musicStyle").value,
+  };
+  const res = await fetch("/api/brand-kit", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if ((await res.json()).ok) showToast("تم حفظ هوية المتجر بنجاح 💾");
+}
+
+async function runAiDirector() {
+  const btn = $("btnAiDirect");
+  btn.disabled = true;
+  btn.textContent = "⏳ جاري تحليل الفكرة / البروشور وبناء الإعلان...";
+  try {
+    const form = new FormData();
+    form.append("prompt", $("aiDirectorPrompt").value);
+    form.append("store_name", $("storeName").value);
+    form.append("address", $("address").value);
+    form.append("phones", $("phones").value);
+    form.append("gemini_api_key", $("geminiApiKey").value);
+    if ($("aiFlyerImage").files[0]) form.append("flyer_image", $("aiFlyerImage").files[0]);
+
+    const res = await fetch("/api/ai-direct", { method: "POST", body: form });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "فشل المخرج الذكي");
+    const p = data.plan;
+    if (p.template_layout) $("templateLayout").value = p.template_layout;
+    if (p.theme) {
+      selectedTheme = p.theme;
+      loadThemes();
+    }
+    if (p.music_style) $("musicStyle").value = p.music_style;
+    if (p.store_name) $("storeName").value = p.store_name;
+    if (p.badge_text) $("badgeText").value = p.badge_text;
+    if (p.headline) $("headline").value = p.headline;
+    if (p.sub_headline) $("subHeadline").value = p.sub_headline;
+    if (p.brands) $("brands").value = p.brands;
+    if (p.address) $("address").value = p.address;
+    if (p.phones) $("phones").value = p.phones;
+    if (p.website !== undefined) $("website").value = p.website;
+    if (p.service_tag) $("serviceTag").value = p.service_tag;
+    if (p.cta) $("cta").value = p.cta;
+    if (Array.isArray(p.pillars)) {
+      p.pillars.slice(0, 3).forEach((pl, i) => {
+        if ($(`p${i + 1}t`)) $(`p${i + 1}t`).value = pl.title || "";
+        if ($(`p${i + 1}d`)) $(`p${i + 1}d`).value = pl.desc || "";
+      });
+    }
+    if (Array.isArray(p.scripts)) {
+      p.scripts.slice(0, 5).forEach((sc, i) => {
+        if ($(`script${i}`)) $(`script${i}`).value = sc;
+      });
+    }
+    const modeLabel = p.source === "gemini" ? "Gemini Vision" : "المخرج الذكي المحلي";
+    showToast(p.warning || `تم بناء الإعلان بالكامل عبر ${modeLabel} ✨`);
+  } catch (err) {
+    showToast("خطأ: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "✨ توليد القالب والعناوين والمزايا والنصوص الصوتية تلقائياً";
+  }
+}
+
+$("btnSaveGemini").addEventListener("click", async () => {
+  const res = await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ gemini_api_key: $("geminiApiKey").value.trim() }),
+  });
+  if ((await res.json()).ok) showToast("تم حفظ مفتاح Gemini بنجاح ✅");
+});
+
+$("btnSaveBrandKit").addEventListener("click", saveBrandKit);
+$("btnAiDirect").addEventListener("click", runAiDirector);
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/static/sw.js").catch(() => {});
+}
+
+$("btnAutoScripts").addEventListener("click", autoBuildScripts);
+$("btnProduceStudio").addEventListener("click", produceStudioVideo);
+$("btnProduceStudioBottom").addEventListener("click", produceStudioVideo);
+
+loadThemes();
+loadVoices().then(loadSettingsAndBrandKit);
+loadHistory();
