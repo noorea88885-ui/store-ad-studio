@@ -374,7 +374,10 @@ async function produceStudioVideo() {
     updateShareButtons(job.video.url, job.video.filename);
 
     if (job.audio) {
-      $("audioPreviewBox").innerHTML = `<audio controls src="${job.audio.url}?t=${Date.now()}"></audio>`;
+      const noteHtml = job.audio.accent_note
+        ? `<div style="margin-top:6px; font-size:0.76rem; color:var(--accent2); text-align:center;">🎙️ ${job.audio.accent_note}</div>`
+        : "";
+      $("audioPreviewBox").innerHTML = `<audio controls src="${job.audio.url}?t=${Date.now()}"></audio>${noteHtml}`;
       const dlA = $("downloadAudioLink");
       dlA.href = job.audio.url;
       dlA.setAttribute("download", job.audio.filename);
@@ -666,6 +669,41 @@ if ($("btnSavePixabay")) {
     if ((await res.json()).ok) showToast("تم حفظ مفتاح Pixabay المجاني بنجاح ✅");
   });
 }
+
+async function previewSelectedVoice() {
+  const btn = $("btnPreviewVoice");
+  const out = $("voicePreviewResult");
+  if (!btn || !out) return;
+  btn.disabled = true;
+  btn.textContent = "⏳ جاري توليد عينة الصوت...";
+  try {
+    const rv = parseInt($("voiceRate").value, 10);
+    const rateStr = (rv >= 0 ? "+" : "") + rv + "%";
+    const sampleText = ($("script0").value || "").trim() || "أهلاً بكم، نوفر لكم أحدث الأجهزة الكهربائية والمنزلية مع الضمان.";
+    const res = await fetch("/api/preview-voice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text: sampleText,
+        voice: $("voiceSelect").value,
+        rate: rateStr,
+        voice_style: $("voiceStyle") ? $("voiceStyle").value : "natural_ad",
+        gemini_api_key: $("geminiApiKey").value,
+      }),
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "تعذرت تجربة الصوت");
+    const note = data.accent_note ? `<div style="font-size:0.76rem; color:var(--accent2); margin-top:4px;">🎙️ ${data.accent_note} (${data.duration.toFixed(1)}ث)</div>` : "";
+    out.innerHTML = `<audio controls autoplay style="width:100%;" src="${data.url}?t=${Date.now()}"></audio>${note}`;
+    showToast("تم تشغيل عينة الصوت بنجاح 🎧");
+  } catch (err) {
+    showToast("خطأ: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "🎧 تجربة الصوت قبل المونتاج";
+  }
+}
+if ($("btnPreviewVoice")) $("btnPreviewVoice").addEventListener("click", previewSelectedVoice);
 
 $("btnSaveGemini").addEventListener("click", async () => {
   const res = await fetch("/api/settings", {
