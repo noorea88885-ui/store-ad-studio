@@ -1,4 +1,6 @@
 import asyncio
+import base64
+from concurrent.futures import ThreadPoolExecutor
 import os
 import subprocess
 import time
@@ -6,6 +8,7 @@ import wave
 import edge_tts
 import imageio_ffmpeg
 import numpy as np
+import requests
 from mutagen.mp3 import MP3
 
 SAMPLE_RATE = 48000
@@ -221,29 +224,102 @@ async def _gen_batch_tts(texts: list[str], voice: str, rate: str, pitch: str, ca
     return paths
 
 
+def _gen_single_gemini_tts(text: str, voice_name: str, api_key: str, out_wav: str) -> bool:
+    """Generate ultra-realistic studio audio using Gemini 3.8 Flash TTS (with lite & 2.5 fallbacks)."""
+    if not api_key or not api_key.strip():
+        return False
+    models = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts"]
+    for model in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key.strip()}"
+        try:
+            resp = requests.post(
+                url,
+                json={
+                    "contents": [{"parts": [{"text": text.strip()}]}],
+                    "generationConfig": {
+                        "responseModalities": ["AUDIO"],
+                        "speechConfig": {
+                            "voiceConfig": {
+                                "prebuiltVoiceConfig": {"voiceName": voice_name}
+                            }
+                        },
+                    },
+                },
+                timeout=35,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                pcm_b64 = data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+                pcm = base64.b64decode(pcm_b64)
+                with wave.open(out_wav, "wb") as wf:
+                    wf.setnchannels(1)
+                    wf.setsampwidth(2)
+                    wf.setframerate(24000)
+                    wf.writeframes(pcm)
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def _gen_batch_gemini_or_fallback(
+    texts: list[str],
+    voice_name: str,
+    api_key: str,
+    rate: str,
+    pitch: str,
+    cache_dir: str,
+    stamp: int,
+) -> list[str]:
+    def _worker(args):
+        idx, txt = args
+        wav_path = os.path.join(cache_dir, f"sc_gem_{stamp}_{idx}.wav")
+        if _gen_single_gemini_tts(txt, voice_name, api_key, wav_path):
+            return wav_path
+        # Safe fallback to Iraqi Edge-TTS if Gemini TTS fails for a line
+        mp3_path = os.path.join(cache_dir, f"sc_fb_{stamp}_{idx}.mp3")
+        fb_voice = "ar-IQ-RanaNeural" if voice_name in ("Aoede", "Kore", "Leda") else "ar-IQ-BasselNeural"
+        asyncio.run(_gen_single_tts(txt, fb_voice, rate, pitch, mp3_path))
+        return mp3_path
+
+    with ThreadPoolExecutor(max_workers=min(5, max(1, len(texts)))) as ex:
+        return list(ex.map(_worker, enumerate(texts)))
+
+
 def build_synced_master_audio(
     scene_texts: list[str],
     output_dir: str,
-    voice: str = "ar-IQ-BasselNeural",
+    voice: str = "gemini:Charon",
     rate: str = "+6%",
     pitch: str = "+0Hz",
     music_style: str = "luxury_ambient",
     custom_music_bytes: bytes | None = None,
     enable_sfx: bool = True,
+    gemini_api_key: str = "",
     lead_in_sec: float = 0.35,
     scene_gap_sec: float = 0.32,
     outro_tail_sec: float = 1.4,
 ) -> dict:
     """
-    Generate per-scene Edge-TTS audio in parallel, compute exact timeline bounds,
-    mix with auto-ducked commercial music bed + transition SFX, and loudnorm-master to AAC/MP3.
+    Generate per-scene audio in parallel (Gemini 3.8 Flash TTS ultra-realistic human voice
+    when selected + API key available, otherwise Edge-TTS Iraqi), compute exact timeline bounds,
+    mix with auto-ducked commercial music bed + transition SFX, and loudnorm-master.
     """
     cache_dir = os.path.join(output_dir, "_cache")
     os.makedirs(cache_dir, exist_ok=True)
     stamp = int(time.time() * 1000)
 
     clean_texts = [t.strip() if t and t.strip() else " " for t in scene_texts]
-    tts_paths = asyncio.run(_gen_batch_tts(clean_texts, voice, rate, pitch, cache_dir, stamp))
+    if voice.startswith("gemini:"):
+        vname = voice.split(":", 1)[1].strip() or "Charon"
+        key = (gemini_api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
+        if key:
+            tts_paths = _gen_batch_gemini_or_fallback(clean_texts, vname, key, rate, pitch, cache_dir, stamp)
+        else:
+            fb_voice = "ar-IQ-RanaNeural" if vname in ("Aoede", "Kore", "Leda") else "ar-IQ-BasselNeural"
+            tts_paths = asyncio.run(_gen_batch_tts(clean_texts, fb_voice, rate, pitch, cache_dir, stamp))
+    else:
+        tts_paths = asyncio.run(_gen_batch_tts(clean_texts, voice, rate, pitch, cache_dir, stamp))
 
     # Decode each TTS clip to numpy for sample-accurate placement and ducking
     voice_clips = []

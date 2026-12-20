@@ -4,8 +4,12 @@ import time
 import edge_tts
 
 ARABIC_VOICES = [
-    {"id": "ar-IQ-BasselNeural", "name": "باسل - عراقي (رجل)", "accent": "عراقي", "gender": "ذكر"},
-    {"id": "ar-IQ-RanaNeural", "name": "رنا - عراقي (امرأة)", "accent": "عراقي", "gender": "أنثى"},
+    {"id": "gemini:Charon", "name": "⭐ معلق إعلاني فخم وواقعي (رجل) - Gemini 3.8 AI", "accent": "عراقي/بشري", "gender": "ذكر"},
+    {"id": "gemini:Orus", "name": "⭐ صوت حماسي وواثق (رجل) - Gemini 3.8 AI", "accent": "عراقي/بشري", "gender": "ذكر"},
+    {"id": "gemini:Aoede", "name": "⭐ معلقة إعلانات دافئة (امرأة) - Gemini 3.8 AI", "accent": "عراقي/بشري", "gender": "أنثى"},
+    {"id": "gemini:Kore", "name": "⭐ صوت نسائي راقٍ (امرأة) - Gemini 3.8 AI", "accent": "عراقي/بشري", "gender": "أنثى"},
+    {"id": "ar-IQ-BasselNeural", "name": "باسل - عراقي (رجل) - Edge مجاني", "accent": "عراقي", "gender": "ذكر"},
+    {"id": "ar-IQ-RanaNeural", "name": "رنا - عراقي (امرأة) - Edge مجاني", "accent": "عراقي", "gender": "أنثى"},
     {"id": "ar-SA-HamedNeural", "name": "حامد - سعودي (رجل)", "accent": "سعودي", "gender": "ذكر"},
     {"id": "ar-SA-ZariyahNeural", "name": "زارية - سعودي (امرأة)", "accent": "سعودي", "gender": "أنثى"},
     {"id": "ar-EG-ShakirNeural", "name": "شاكر - مصري (رجل)", "accent": "مصري", "gender": "ذكر"},

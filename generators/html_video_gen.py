@@ -328,18 +328,17 @@ def _build_ad_html(payload: dict) -> str:
   .orb {{
     position: absolute;
     border-radius: 50%;
-    filter: blur(calc(80px * var(--s)));
     pointer-events: none;
   }}
   #orb1 {{
-    width: calc(440px * var(--s)); height: calc(440px * var(--s));
-    background: radial-gradient(circle, rgba(var(--accent-rgb), 0.34), transparent 70%);
-    top: -10%; left: -12%;
+    width: calc(560px * var(--s)); height: calc(560px * var(--s));
+    background: radial-gradient(circle, rgba(var(--accent-rgb), 0.24) 0%, rgba(var(--accent-rgb), 0.08) 38%, transparent 72%);
+    top: -14%; left: -16%;
   }}
   #orb2 {{
-    width: calc(380px * var(--s)); height: calc(380px * var(--s));
-    background: radial-gradient(circle, color-mix(in srgb, var(--accent2) 28%, transparent), transparent 70%);
-    bottom: -8%; right: -10%;
+    width: calc(500px * var(--s)); height: calc(500px * var(--s));
+    background: radial-gradient(circle, rgba(var(--accent-rgb), 0.18) 0%, transparent 68%);
+    bottom: -12%; right: -14%;
   }}
   .particles {{ position: absolute; inset: 0; pointer-events: none; }}
   .dot {{
@@ -387,7 +386,6 @@ def _build_ad_html(payload: dict) -> str:
     font-size: calc(22px * var(--s));
     font-weight: 700;
     letter-spacing: 0.3px;
-    backdrop-filter: blur(10px);
     margin-bottom: calc(28px * var(--s));
   }}
   .badge-dot {{
@@ -548,7 +546,6 @@ def _build_ad_html(payload: dict) -> str:
     background: var(--card-bg);
     border: 1px solid var(--card-border);
     box-shadow: 0 20px 50px rgba(0,0,0,0.40);
-    backdrop-filter: blur(14px);
     text-align: right;
     overflow: hidden;
   }}
@@ -594,7 +591,6 @@ def _build_ad_html(payload: dict) -> str:
     background: var(--card-bg);
     border: 1.5px solid var(--card-border);
     box-shadow: 0 30px 70px rgba(0,0,0,0.48);
-    backdrop-filter: blur(16px);
     padding: calc(42px * var(--s)) calc(34px * var(--s));
     display: flex; flex-direction: column; align-items: center; gap: calc(20px * var(--s));
   }}
@@ -772,7 +768,6 @@ def _build_ad_html(payload: dict) -> str:
     border-radius: 999px;
     background: rgba(10, 12, 18, 0.56);
     border: 1px solid rgba(var(--accent-rgb), 0.36);
-    backdrop-filter: blur(8px);
     color: var(--text);
     font-size: calc(18px * var(--s));
     font-weight: 700;
@@ -787,7 +782,6 @@ def _build_ad_html(payload: dict) -> str:
     border-radius: calc(16px * var(--s));
     background: rgba(8, 10, 16, 0.72);
     border: 1px solid rgba(var(--accent-rgb), 0.32);
-    backdrop-filter: blur(10px);
     color: #fff;
     font-size: calc(22px * var(--s));
     font-weight: 700;
@@ -1217,10 +1211,12 @@ def render_studio_html_video(
     showcase_bytes: bytes | None = None,
     scene_images: dict[int, bytes] | None = None,
     logo_bytes: bytes | None = None,
-    fps: int = 24,
+    fps: int = 0,
     on_progress=None,
 ) -> dict:
     """Render an agency-grade HTML5/CSS3/SVG commercial MP4 using headless Chrome/Edge + FFmpeg."""
+    if not fps or fps <= 0:
+        fps = int(os.environ.get("RENDER_FPS", "15"))
     os.makedirs(output_dir, exist_ok=True)
     w, h = VIDEO_DIMENSIONS.get(aspect, (720, 1280))
     theme = (
