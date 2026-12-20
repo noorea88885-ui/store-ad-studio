@@ -109,8 +109,8 @@ def api_settings():
         "pixabay_api_key": cfg.get("pixabay_api_key", ""),
         "gemini_api_key": cfg.get("gemini_api_key", ""),
         "has_pexels_key": bool(cfg.get("pexels_api_key")),
-        "has_pixabay_key": bool(cfg.get("pixabay_api_key")),
-        "has_gemini_key": bool(cfg.get("gemini_api_key")),
+        "has_pixabay_key": bool(cfg.get("pixabay_api_key") or os.environ.get("PIXABAY_API_KEY")),
+        "has_gemini_key": bool(cfg.get("gemini_api_key") or os.environ.get("GEMINI_API_KEY")),
     })
 
 
@@ -154,8 +154,17 @@ def _parse_studio_form(req):
         fkey = f"scene_image_{idx}"
         if fkey in req.files and req.files[fkey].filename:
             scene_images[idx] = req.files[fkey].read()
+    # If user didn't upload a real product photo for a scene, allow selected smart Pixabay URL
+    auto_urls = {i: req.form.get(f"auto_scene_url_{i}", "").strip() for i in range(4)}
+    if any(auto_urls.values()):
+        from generators.smart_media import download_safe_image_bytes
+        for idx, u in auto_urls.items():
+            if idx not in scene_images and u:
+                dl = download_safe_image_bytes(u, max_dim=1080)
+                if dl:
+                    scene_images[idx] = dl
     cfg = _load_config()
-    gemini_key = req.form.get("gemini_api_key", "").strip() or cfg.get("gemini_api_key", "")
+    gemini_key = req.form.get("gemini_api_key", "").strip() or cfg.get("gemini_api_key", "") or os.environ.get("GEMINI_API_KEY", "")
     def _float(key, default, lo, hi):
         try:
             return max(lo, min(hi, float(req.form.get(key, default))))
@@ -367,6 +376,37 @@ def api_delete_output(filename):
 def api_studio_themes():
     from generators.design_engine import get_design_catalog
     return jsonify(get_design_catalog())
+
+
+@app.route("/api/smart-media/suggest", methods=["POST"])
+def api_smart_media_suggest():
+    """Suggest Pixabay product & lifestyle/delivery people photos matched to each Arabic scene."""
+    try:
+        from generators.smart_media import suggest_scene_media
+        data = request.get_json(silent=True) or {}
+        cfg = _load_config()
+        pix_key = (
+            str(data.get("pixabay_api_key", "")).strip()
+            or cfg.get("pixabay_api_key", "")
+            or os.environ.get("PIXABAY_API_KEY", "")
+        )
+        gem_key = (
+            str(data.get("gemini_api_key", "")).strip()
+            or cfg.get("gemini_api_key", "")
+            or os.environ.get("GEMINI_API_KEY", "")
+        )
+        res = suggest_scene_media(
+            scene_texts=data.get("scene_scripts") or [],
+            headline=str(data.get("headline", "")).strip(),
+            store_name=str(data.get("store_name", "")).strip(),
+            pixabay_api_key=pix_key,
+            gemini_api_key=gem_key,
+            aspect=str(data.get("aspect", "9:16")),
+            mode=str(data.get("mode", "products_and_people")),
+        )
+        return jsonify(res), (200 if res.get("ok") else 400)
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
 
 
 @app.route("/api/generate-studio", methods=["POST"])
