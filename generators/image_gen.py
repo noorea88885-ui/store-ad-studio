@@ -135,9 +135,16 @@ def _pick_font(candidates: list[str], size: int) -> ImageFont.FreeTypeFont:
 
 
 def shape_ar(text: str) -> str:
-    """Reshape and apply BiDi to a single line of Arabic/mixed text."""
+    """Reshape and apply BiDi to a single line of Arabic/mixed text (skip if Pillow has native libraqm)."""
     if not text:
         return ""
+    text = text.replace("•", "|")
+    try:
+        from PIL import features
+        if features.check("raqm"):
+            return text
+    except Exception:
+        pass
     reshaped = arabic_reshaper.reshape(text)
     return get_display(reshaped)
 
