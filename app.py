@@ -156,17 +156,42 @@ def _parse_studio_form(req):
             scene_images[idx] = req.files[fkey].read()
     cfg = _load_config()
     gemini_key = req.form.get("gemini_api_key", "").strip() or cfg.get("gemini_api_key", "")
+    def _float(key, default, lo, hi):
+        try:
+            return max(lo, min(hi, float(req.form.get(key, default))))
+        except Exception:
+            return default
+
+    manual_durs_raw = req.form.get("manual_durations", "").strip()
+    manual_durations = None
+    if manual_durs_raw:
+        try:
+            parsed_d = [float(x.strip()) for x in manual_durs_raw.replace("،", ",").split(",") if x.strip()]
+            if len(parsed_d) == 5 and all(d > 0.3 for d in parsed_d):
+                manual_durations = parsed_d
+        except Exception:
+            manual_durations = None
+
     return {
         "store_name": store_name, "headline": headline, "sub_headline": sub_headline,
         "badge_text": badge_text, "showcase_caption": showcase_caption, "pillars_title": pillars_title,
         "address": address, "service_tag": service_tag, "phones": phones, "website": website,
         "cta": cta, "brands": brands, "pillars": pillars, "scene_scripts": scene_scripts,
         "voice": req.form.get("voice", "gemini:Charon"), "rate": req.form.get("rate", "+6%"),
-        "pitch": req.form.get("pitch", "+0Hz"), "music_style": req.form.get("music_style", "luxury_ambient"),
+        "pitch": req.form.get("pitch", "+0Hz"), "voice_style": req.form.get("voice_style", "natural_ad"),
+        "music_style": req.form.get("music_style", "luxury_ambient"),
         "enable_sfx": req.form.get("enable_sfx", "true").lower() == "true",
+        "scene_gap_sec": _float("scene_gap_sec", 0.32, 0.0, 2.5),
+        "manual_durations": manual_durations,
         "gemini_api_key": gemini_key,
         "aspect": req.form.get("aspect", "9:16"), "theme_name": req.form.get("theme", "luxury_noir_gold"),
         "template_layout": req.form.get("template_layout", "corporate_showcase"),
+        "bg_pattern": req.form.get("bg_pattern", "grid"),
+        "media_layout": req.form.get("media_layout", "auto"),
+        "img_scale": _float("img_scale", 1.0, 0.60, 1.20),
+        "text_scale": _float("text_scale", 1.0, 0.75, 1.25),
+        "element_gap": int(_float("element_gap", 24, 10, 64)),
+        "caption_margin": int(_float("caption_margin", 44, 24, 140)),
         "auto_brand_color": req.form.get("auto_brand_color", "false").lower() == "true",
         "enable_captions": req.form.get("enable_captions", "true").lower() == "true",
         "show_watermark": req.form.get("show_watermark", "true").lower() == "true",
@@ -185,6 +210,9 @@ def api_preview_html():
             pillars=p["pillars"], brands=p["brands"], address=p["address"], service_tag=p["service_tag"],
             phones=p["phones"], website=p["website"], cta=p["cta"], aspect=p["aspect"],
             theme_name=p["theme_name"], template_layout=p["template_layout"],
+            bg_pattern=p["bg_pattern"], media_layout=p["media_layout"],
+            img_scale=p["img_scale"], text_scale=p["text_scale"],
+            element_gap=p["element_gap"], caption_margin=p["caption_margin"],
             auto_brand_color=p["auto_brand_color"], enable_captions=p["enable_captions"],
             show_watermark=p["show_watermark"], scene_scripts=p["scene_scripts"],
             showcase_bytes=p["showcase_bytes"], scene_images=p["scene_images"], logo_bytes=p["logo_bytes"],
@@ -233,9 +261,12 @@ def api_generate_studio_async():
         try:
             audio_master = build_synced_master_audio(
                 scene_texts=p["scene_scripts"], output_dir=OUTPUT_DIR, voice=p["voice"],
-                rate=p["rate"], pitch=p["pitch"], music_style=p["music_style"],
+                rate=p["rate"], pitch=p["pitch"], voice_style=p["voice_style"],
+                music_style=p["music_style"],
                 custom_music_bytes=p["custom_music_bytes"], enable_sfx=p["enable_sfx"],
                 gemini_api_key=p["gemini_api_key"],
+                scene_gap_sec=p["scene_gap_sec"],
+                manual_durations=p["manual_durations"],
             )
             with JOBS_LOCK:
                 JOBS[job_id].update({"progress": 22, "stage": "تم تجهيز الصوت الماستر • جاري تصيير المشاهد..."})
@@ -263,6 +294,13 @@ def api_generate_studio_async():
                     cta=p["cta"],
                     aspect="9:16" if p["aspect"] == "9:16_hd" else p["aspect"],
                     theme_name=p["theme_name"],
+                    template_layout=p["template_layout"],
+                    bg_pattern=p["bg_pattern"],
+                    media_layout=p["media_layout"],
+                    img_scale=p["img_scale"],
+                    text_scale=p["text_scale"],
+                    element_gap=p["element_gap"],
+                    caption_margin=p["caption_margin"],
                     showcase_bytes=p["showcase_bytes"],
                     scene_images=p["scene_images"],
                     scene_durations=[s["duration"] for s in audio_master["scenes"]],
@@ -281,7 +319,11 @@ def api_generate_studio_async():
                     pillars=p["pillars"], brands=p["brands"], address=p["address"],
                     service_tag=p["service_tag"], phones=p["phones"], website=p["website"],
                     cta=p["cta"], aspect=p["aspect"], theme_name=p["theme_name"],
-                    template_layout=p["template_layout"], auto_brand_color=p["auto_brand_color"],
+                    template_layout=p["template_layout"], bg_pattern=p["bg_pattern"],
+                    media_layout=p["media_layout"], img_scale=p["img_scale"],
+                    text_scale=p["text_scale"], element_gap=p["element_gap"],
+                    caption_margin=p["caption_margin"],
+                    auto_brand_color=p["auto_brand_color"],
                     enable_captions=p["enable_captions"], show_watermark=p["show_watermark"],
                     scene_scripts=p["scene_scripts"], showcase_bytes=p["showcase_bytes"],
                     scene_images=p["scene_images"], logo_bytes=p["logo_bytes"], on_progress=on_prog,
@@ -323,12 +365,8 @@ def api_delete_output(filename):
 
 @app.route("/api/studio-themes", methods=["GET"])
 def api_studio_themes():
-    return jsonify({
-        "themes": [
-            {"id": k, "label": v["label"], "accent": v["accent"], "bg1": v["bg1"], "bg3": v["bg3"]}
-            for k, v in STUDIO_THEMES.items()
-        ]
-    })
+    from generators.design_engine import get_design_catalog
+    return jsonify(get_design_catalog())
 
 
 @app.route("/api/generate-studio", methods=["POST"])
