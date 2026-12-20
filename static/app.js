@@ -269,10 +269,25 @@ async function produceStudioVideo() {
     if (!start.ok) throw new Error(start.error || "فشل بدء التصيير");
 
     let job = null;
+    let pollRetries = 0;
     while (true) {
-      await new Promise((r) => setTimeout(r, 900));
-      const jr = await fetch(`/api/job/${start.job_id}`);
-      const jd = await jr.json();
+      await new Promise((r) => setTimeout(r, 1200));
+      let jr;
+      try {
+        jr = await fetch(`/api/job/${start.job_id}`);
+      } catch (netErr) {
+        if (++pollRetries <= 4) continue;
+        throw new Error("انقطع الاتصال بالخادم، يرجى المحاولة مرة أخرى.");
+      }
+      const rawText = await jr.text();
+      let jd;
+      try {
+        jd = JSON.parse(rawText);
+      } catch (parseErr) {
+        if (++pollRetries <= 4) continue;
+        throw new Error("الخادم أعاد استجابة فارغة، يرجى إعادة المحاولة (تم تحسين الذاكرة).");
+      }
+      pollRetries = 0;
       if (!jd.ok) throw new Error(jd.error || "انقطعت المهمة");
       job = jd.job;
       rpStage.textContent = job.stage || "...";
