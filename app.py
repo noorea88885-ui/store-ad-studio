@@ -342,7 +342,13 @@ def api_generate_studio_async():
                 JOBS[job_id] = {
                     "status": "done", "progress": 100, "stage": "تم إنتاج الفيديو بنجاح!",
                     "video": video_res,
-                    "audio": {"filename": audio_master["audio_filename"], "url": f"/outputs/{audio_master['audio_filename']}"},
+                    "audio": {
+                        "filename": audio_master["audio_filename"],
+                        "url": f"/outputs/{audio_master['audio_filename']}",
+                        "voice_used": audio_master.get("voice_used", ""),
+                        "model_used": audio_master.get("model_used", ""),
+                        "accent_note": audio_master.get("accent_note", ""),
+                    },
                     "timeline": audio_master["scenes"],
                 }
         except Exception as exc:
@@ -376,6 +382,49 @@ def api_delete_output(filename):
 def api_studio_themes():
     from generators.design_engine import get_design_catalog
     return jsonify(get_design_catalog())
+
+
+@app.route("/api/preview-voice", methods=["POST"])
+def api_preview_voice():
+    """Generate a quick single-voice preview MP3 (no music, no video render) before full montage."""
+    try:
+        data = request.get_json(silent=True) or {}
+        text = str(data.get("text", "")).strip() or "أهلاً بكم، نوفر لكم أحدث الأجهزة الكهربائية والمنزلية مع جميع المزايا والضمان."
+        text = text[:260]
+        voice = str(data.get("voice", "gemini:Charon")).strip()
+        rate = str(data.get("rate", "+6%")).strip()
+        voice_style = str(data.get("voice_style", "natural_ad")).strip()
+        cfg = _load_config()
+        gem_key = (
+            str(data.get("gemini_api_key", "")).strip()
+            or cfg.get("gemini_api_key", "")
+            or os.environ.get("GEMINI_API_KEY", "")
+        )
+        res = build_synced_master_audio(
+            scene_texts=[text],
+            output_dir=OUTPUT_DIR,
+            voice=voice,
+            rate=rate,
+            pitch="+0Hz",
+            voice_style=voice_style,
+            music_style="none",
+            enable_sfx=False,
+            gemini_api_key=gem_key,
+            lead_in_sec=0.1,
+            scene_gap_sec=0.0,
+            outro_tail_sec=0.25,
+        )
+        return jsonify({
+            "ok": True,
+            "filename": res["audio_filename"],
+            "url": f"/outputs/{res['audio_filename']}",
+            "duration": res["total_duration"],
+            "voice_used": res.get("voice_used", voice),
+            "model_used": res.get("model_used", ""),
+            "accent_note": res.get("accent_note", ""),
+        })
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
 
 
 @app.route("/api/smart-media/suggest", methods=["POST"])
