@@ -245,19 +245,48 @@ def api_generate_studio_async():
                 with JOBS_LOCK:
                     JOBS[job_id].update({"progress": min(97, pct), "stage": f"جاري تصيير الإطارات ({done}/{total})..."})
 
-            video_res = render_studio_html_video(
-                output_dir=OUTPUT_DIR, master_audio_path=audio_master["audio_path"],
-                scene_bounds=audio_master["scenes"], store_name=p["store_name"],
-                headline=p["headline"], sub_headline=p["sub_headline"], badge_text=p["badge_text"],
-                showcase_caption=p["showcase_caption"], pillars_title=p["pillars_title"],
-                pillars=p["pillars"], brands=p["brands"], address=p["address"],
-                service_tag=p["service_tag"], phones=p["phones"], website=p["website"],
-                cta=p["cta"], aspect=p["aspect"], theme_name=p["theme_name"],
-                template_layout=p["template_layout"], auto_brand_color=p["auto_brand_color"],
-                enable_captions=p["enable_captions"], show_watermark=p["show_watermark"],
-                scene_scripts=p["scene_scripts"], showcase_bytes=p["showcase_bytes"],
-                scene_images=p["scene_images"], logo_bytes=p["logo_bytes"], on_progress=on_prog,
+            use_lite_engine = (
+                os.environ.get("RENDER", "").lower() == "true"
+                or os.environ.get("CLOUD_LITE_MODE", "") == "1"
             )
+            if use_lite_engine:
+                video_res = generate_motion_graphics_ad(
+                    output_dir=OUTPUT_DIR,
+                    audio_path=audio_master["audio_path"],
+                    store_name=p["store_name"],
+                    headline=p["headline"],
+                    sub_headline=p["sub_headline"],
+                    pillars=p["pillars"],
+                    brands_line=" • ".join(p["brands"][:7]),
+                    address=p["address"],
+                    contact=" - ".join(p["phones"]),
+                    cta=p["cta"],
+                    aspect="9:16" if p["aspect"] == "9:16_hd" else p["aspect"],
+                    theme_name=p["theme_name"],
+                    showcase_bytes=p["showcase_bytes"],
+                    scene_images=p["scene_images"],
+                    scene_durations=[s["duration"] for s in audio_master["scenes"]],
+                    scene_scripts=p["scene_scripts"],
+                    enable_captions=p["enable_captions"],
+                    show_watermark=p["show_watermark"],
+                    logo_bytes=p["logo_bytes"],
+                    fps=15,
+                    on_progress=on_prog,
+                )
+            else:
+                video_res = render_studio_html_video(
+                    output_dir=OUTPUT_DIR, master_audio_path=audio_master["audio_path"],
+                    scene_bounds=audio_master["scenes"], store_name=p["store_name"],
+                    headline=p["headline"], sub_headline=p["sub_headline"], badge_text=p["badge_text"],
+                    showcase_caption=p["showcase_caption"], pillars_title=p["pillars_title"],
+                    pillars=p["pillars"], brands=p["brands"], address=p["address"],
+                    service_tag=p["service_tag"], phones=p["phones"], website=p["website"],
+                    cta=p["cta"], aspect=p["aspect"], theme_name=p["theme_name"],
+                    template_layout=p["template_layout"], auto_brand_color=p["auto_brand_color"],
+                    enable_captions=p["enable_captions"], show_watermark=p["show_watermark"],
+                    scene_scripts=p["scene_scripts"], showcase_bytes=p["showcase_bytes"],
+                    scene_images=p["scene_images"], logo_bytes=p["logo_bytes"], on_progress=on_prog,
+                )
             video_res["url"] = f"/outputs/{video_res['filename']}"
             with JOBS_LOCK:
                 JOBS[job_id] = {
