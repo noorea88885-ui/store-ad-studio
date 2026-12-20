@@ -232,24 +232,49 @@
 
       <!-- 3. Visual Assets -->
       <div class="section-block">
-        <h2>3. الصور والشعار (تُدمج تلقائياً في بطاقات زجاجية احترافية)</h2>
+        <h2>3. الصور والشعار ولقطات المنتجات والأشخاص الذكية</h2>
         <div class="form-grid">
           <div class="field">
             <label for="logoImage">شعار الشركة / اللوغو (PNG شفاف أفضل)</label>
             <input id="logoImage" type="file" accept="image/*" />
           </div>
           <div class="field">
-            <label for="showcaseImage">صورة العرض الرئيسية (المشهد 2)</label>
+            <label for="showcaseImage">صورة منتجك الرئيسية (المشهد 2 — لها الأولوية دائماً)</label>
             <input id="showcaseImage" type="file" accept="image/*" />
           </div>
           <div class="field">
-            <label for="sceneImg0">صورة خلفية الافتتاحية (المشهد 1 - اختياري)</label>
+            <label for="sceneImg0">صورة الافتتاحية (المشهد 1 - اختياري)</label>
             <input id="sceneImg0" type="file" accept="image/*" />
           </div>
           <div class="field">
-            <label for="sceneImg3">صورة المعرض / الموقع (المشهد 4 - اختياري)</label>
+            <label for="sceneImg3">صورة المعرض / الموقع / التوصيل (المشهد 4 - اختياري)</label>
             <input id="sceneImg3" type="file" accept="image/*" />
           </div>
+        </div>
+        <div class="smart-media-box">
+          <div class="form-grid" style="align-items:end;">
+            <div class="field">
+              <label for="smartMediaMode">نوع الصور التلقائية حسب الكلام (Pixabay مجاني)</label>
+              <select id="smartMediaMode">
+                <option value="products_and_people">منتجات + أشخاص متوافقين مع الكلام (مُوصى به)</option>
+                <option value="products_only">منتجات ومعارض فقط (بدون أشخاص)</option>
+                <option value="people_only">أشخاص ومشاهد واقعية فقط</option>
+              </select>
+            </div>
+            <div class="field">
+              <button id="btnSmartMedia" type="button" class="btn btn-primary full-width">
+                ✨ جلب صور متوافقة مع الكلام تلقائياً
+              </button>
+            </div>
+          </div>
+          <div id="smartMediaGrid" class="smart-media-grid" style="display:none;"></div>
+          <details class="adv-details" style="margin-top:10px;">
+            <summary>🔑 مفتاح Pixabay المجاني (مربوط محلياً — اختياري للسحابة)</summary>
+            <div style="display:flex; gap:6px; margin-top:8px;">
+              <input id="pixabayApiKey" type="text" placeholder="أدخل مفتاح Pixabay المجاني..." style="flex:1;" />
+              <button id="btnSavePixabay" type="button" class="btn btn-outline btn-sm">حفظ</button>
+            </div>
+          </details>
         </div>
       </div>
 
