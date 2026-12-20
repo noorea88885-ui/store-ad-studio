@@ -416,7 +416,8 @@ async function runAiDirector() {
       });
     }
     const modeLabel = p.source === "gemini" ? "Gemini Vision" : "المخرج الذكي المحلي";
-    showToast(p.warning || `تم بناء الإعلان بالكامل عبر ${modeLabel} ✨`);
+    showToast(p.warning || `✅ تم تحديث الإعلان إلى «${p.store_name || ""}» عبر ${modeLabel}`);
+    $("storeName").scrollIntoView({ behavior: "smooth", block: "center" });
   } catch (err) {
     showToast("خطأ: " + err.message);
   } finally {
