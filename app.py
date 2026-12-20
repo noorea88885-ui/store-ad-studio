@@ -8,7 +8,7 @@ from generators.ai_director import ai_direct_storyboard
 from generators.audio_gen import ARABIC_VOICES, generate_ad_script, generate_voiceover
 from generators.html_video_gen import STUDIO_THEMES, build_preview_html, render_studio_html_video
 from generators.image_gen import generate_ad_image
-from generators.motion_ad_gen import generate_motion_graphics_ad
+from generators.motion_ad_gen import generate_motion_graphics_ad, render_cloud_ultra_lite_ad
 from generators.prompt_parser import parse_prompt_to_storyboard
 from generators.scene_video_gen import build_default_scenes, generate_multi_scene_video
 from generators.studio_audio import build_synced_master_audio
@@ -250,7 +250,7 @@ def api_generate_studio_async():
                 or os.environ.get("CLOUD_LITE_MODE", "") == "1"
             )
             if use_lite_engine:
-                video_res = generate_motion_graphics_ad(
+                video_res = render_cloud_ultra_lite_ad(
                     output_dir=OUTPUT_DIR,
                     audio_path=audio_master["audio_path"],
                     store_name=p["store_name"],
@@ -270,7 +270,6 @@ def api_generate_studio_async():
                     enable_captions=p["enable_captions"],
                     show_watermark=p["show_watermark"],
                     logo_bytes=p["logo_bytes"],
-                    fps=15,
                     on_progress=on_prog,
                 )
             else:
