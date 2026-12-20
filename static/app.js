@@ -276,6 +276,10 @@ function collectStudioFormData() {
   form.append("rate", (rv >= 0 ? "+" : "") + rv + "%");
 
   for (let i = 0; i < 5; i++) form.append(`script_${i}`, $(`script${i}`).value);
+  for (let i = 0; i < 4; i++) {
+    const picked = getSelectedSmartMediaUrl(i);
+    if (picked) form.append(`auto_scene_url_${i}`, picked);
+  }
   if ($("logoImage").files[0]) form.append("logo_image", $("logoImage").files[0]);
   if ($("showcaseImage").files[0]) form.append("showcase_image", $("showcaseImage").files[0]);
   if ($("sceneImg0").files[0]) form.append("scene_image_0", $("sceneImg0").files[0]);
@@ -450,6 +454,7 @@ async function loadSettingsAndBrandKit() {
     const sRes = await fetch("/api/settings");
     const sData = await sRes.json();
     if (sData.gemini_api_key) $("geminiApiKey").value = sData.gemini_api_key;
+    if (sData.pixabay_api_key && $("pixabayApiKey")) $("pixabayApiKey").value = sData.pixabay_api_key;
   } catch (e) {}
   try {
     const bRes = await fetch("/api/brand-kit");
@@ -543,6 +548,123 @@ async function runAiDirector() {
     btn.disabled = false;
     btn.textContent = "✨ توليد القالب والعناوين والمزايا والنصوص الصوتية تلقائياً";
   }
+}
+
+let smartMediaState = [null, null, null, null]; // each: { query, candidates, idx, cleared }
+const SM_LABELS = ["مشهد 1 (الافتتاحية)", "مشهد 2 (المنتج/العرض)", "مشهد 3 (المزايا/الدفع)", "مشهد 4 (الموقع/التوصيل)"];
+
+function getSelectedSmartMediaUrl(sceneIdx) {
+  const st = smartMediaState[sceneIdx];
+  if (!st || st.cleared || !st.candidates || !st.candidates.length) return "";
+  return st.candidates[st.idx % st.candidates.length].image_url || "";
+}
+
+function renderSmartMediaGrid() {
+  const grid = $("smartMediaGrid");
+  if (!grid) return;
+  if (!smartMediaState.some(Boolean)) {
+    grid.style.display = "none";
+    return;
+  }
+  grid.style.display = "grid";
+  grid.innerHTML = "";
+  smartMediaState.forEach((st, i) => {
+    const card = document.createElement("div");
+    card.className = "sm-card";
+    if (!st || st.cleared || !st.candidates || !st.candidates.length) {
+      card.innerHTML = `
+        <div class="sm-title">${SM_LABELS[i]}</div>
+        <div class="placeholder" style="height:110px; display:grid; place-items:center; font-size:0.72rem; text-align:center;">
+          ${st && st.cleared ? "مُزالة (تصميم نصي)" : "لا توجد نتائج"}
+        </div>
+        <div class="sm-actions">
+          ${st && st.candidates && st.candidates.length ? `<button type="button" class="btn btn-outline btn-sm" data-restore="${i}">إرجاع</button>` : ""}
+        </div>`;
+      grid.appendChild(card);
+      return;
+    }
+    const cand = st.candidates[st.idx % st.candidates.length];
+    card.innerHTML = `
+      <div class="sm-title">${SM_LABELS[i]}</div>
+      <img src="${cand.preview_url}" alt="scene ${i + 1}" loading="lazy" />
+      <div class="sm-query" title="${st.query}">${st.query} (${(st.idx % st.candidates.length) + 1}/${st.candidates.length})</div>
+      <div class="sm-actions">
+        <button type="button" class="btn btn-outline btn-sm" data-swap="${i}">🔄 تبديل</button>
+        <button type="button" class="btn btn-outline btn-sm" data-clear="${i}" title="إزالة">✖</button>
+      </div>`;
+    grid.appendChild(card);
+  });
+  grid.querySelectorAll("button[data-swap]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const i = parseInt(b.dataset.swap, 10);
+      smartMediaState[i].idx = (smartMediaState[i].idx + 1) % smartMediaState[i].candidates.length;
+      renderSmartMediaGrid();
+    });
+  });
+  grid.querySelectorAll("button[data-clear]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const i = parseInt(b.dataset.clear, 10);
+      smartMediaState[i].cleared = true;
+      renderSmartMediaGrid();
+    });
+  });
+  grid.querySelectorAll("button[data-restore]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const i = parseInt(b.dataset.restore, 10);
+      smartMediaState[i].cleared = false;
+      renderSmartMediaGrid();
+    });
+  });
+}
+
+async function fetchSmartMedia() {
+  const btn = $("btnSmartMedia");
+  btn.disabled = true;
+  btn.textContent = "⏳ جاري البحث عن صور متوافقة مع الكلام...";
+  try {
+    const scripts = [];
+    for (let i = 0; i < 4; i++) scripts.push($(`script${i}`).value);
+    const res = await fetch("/api/smart-media/suggest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        scene_scripts: scripts,
+        headline: $("headline").value,
+        store_name: $("storeName").value,
+        aspect: $("aspect").value,
+        mode: $("smartMediaMode").value,
+        gemini_api_key: $("geminiApiKey").value,
+        pixabay_api_key: $("pixabayApiKey") ? $("pixabayApiKey").value : "",
+      }),
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "تعذر جلب الصور");
+    smartMediaState = (data.scenes || []).map((sc) => ({
+      query: sc.query,
+      candidates: sc.candidates || [],
+      idx: 0,
+      cleared: !(sc.candidates && sc.candidates.length),
+    }));
+    renderSmartMediaGrid();
+    showToast(`تم جلب صور ذكية لكل مشهد عبر ${data.source === "gemini+pixabay" ? "Gemini + Pixabay" : "Pixabay"} ✨`);
+  } catch (err) {
+    showToast("خطأ: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "✨ جلب صور متوافقة مع الكلام تلقائياً";
+  }
+}
+
+if ($("btnSmartMedia")) $("btnSmartMedia").addEventListener("click", fetchSmartMedia);
+if ($("btnSavePixabay")) {
+  $("btnSavePixabay").addEventListener("click", async () => {
+    const res = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pixabay_api_key: $("pixabayApiKey").value.trim() }),
+    });
+    if ((await res.json()).ok) showToast("تم حفظ مفتاح Pixabay المجاني بنجاح ✅");
+  });
 }
 
 $("btnSaveGemini").addEventListener("click", async () => {

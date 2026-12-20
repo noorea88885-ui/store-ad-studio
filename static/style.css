@@ -165,6 +165,65 @@ body {
 
 .adv-details summary::-webkit-details-marker { display: none; }
 
+.smart-media-box {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(232,185,84,0.05);
+  border: 1px solid rgba(232,185,84,0.25);
+}
+
+.smart-media-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+
+@media (max-width: 720px) {
+  .smart-media-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+.sm-card {
+  background: var(--input-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sm-card img {
+  width: 100%;
+  height: 110px;
+  object-fit: cover;
+  border-radius: 7px;
+  background: #05070c;
+}
+
+.sm-title {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--accent2);
+  text-align: center;
+}
+
+.sm-query {
+  font-size: 0.65rem;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sm-actions {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+}
+
 @media (max-width: 560px) {
   .theme-grid { grid-template-columns: 1fr; }
 }
