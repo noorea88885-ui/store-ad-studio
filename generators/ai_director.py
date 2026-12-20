@@ -403,25 +403,43 @@ def ai_direct_storyboard(
             }
         })
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={key}"
-    try:
-        resp = requests.post(
-            url,
-            json={
-                "contents": [{"parts": parts}],
-                "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"},
-            },
-            timeout=25,
-        )
-        if resp.status_code != 200:
-            raise RuntimeError(f"Gemini HTTP {resp.status_code}")
-        data = resp.json()
-        txt = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-        txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", txt, flags=re.DOTALL).strip()
-        parsed = json.loads(txt)
-        parsed["source"] = "gemini"
-        return parsed
-    except Exception:
-        fallback = _local_smart_direct(prompt, store_name, address, phones)
-        fallback["warning"] = "تعذر الاتصال بـ Gemini API، تم استخدام المخرج الذكي المحلي."
-        return fallback
+    models_to_try = [
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-flash-lite-latest",
+        "gemini-flash-latest",
+        "gemini-2.5-flash",
+    ]
+    last_err = ""
+    for model_name in models_to_try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
+        try:
+            resp = requests.post(
+                url,
+                json={
+                    "contents": [{"parts": parts}],
+                    "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"},
+                },
+                timeout=25,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                txt = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", txt, flags=re.DOTALL).strip()
+                parsed = json.loads(txt)
+                parsed["source"] = f"gemini ({model_name})"
+                return parsed
+            try:
+                err_msg = resp.json().get("error", {}).get("message", "")[:120]
+            except Exception:
+                err_msg = ""
+            last_err = f"HTTP {resp.status_code} ({model_name}): {err_msg}"
+            # If the key itself is invalid (400/401/403), stop retrying other models
+            if resp.status_code in (400, 401, 403) and ("API key" in err_msg or "API_KEY" in err_msg):
+                break
+        except Exception as exc:
+            last_err = f"{model_name}: {str(exc)[:100]}"
+
+    fallback = _local_smart_direct(prompt, store_name, address, phones)
+    fallback["warning"] = f"تعذر الاتصال بـ Gemini ({last_err})، تم استخدام المخرج المحلي."
+    return fallback
