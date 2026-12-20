@@ -1,0 +1,368 @@
+import io
+import math
+import os
+import subprocess
+import time
+import imageio_ffmpeg
+from mutagen.mp3 import MP3
+from PIL import Image, ImageDraw, ImageFilter
+from generators.image_gen import (
+    FONT_BOLD_CANDIDATES,
+    FONT_REG_CANDIDATES,
+    THEMES,
+    _draw_gradient,
+    _fit_image_contain,
+    _pick_font,
+    shape_ar,
+    wrap_ar,
+)
+
+VIDEO_SIZES = {
+    "9:16": (720, 1280),
+    "1:1": (720, 720),
+    "16:9": (1280, 720),
+}
+
+
+def _ease_out(t: float) -> float:
+    t = max(0.0, min(1.0, t))
+    return 1.0 - (1.0 - t) ** 3
+
+
+def _draw_bg_with_accents(w: int, h: int, theme: dict) -> Image.Image:
+    bg = _draw_gradient((w, h), theme["bg_top"], theme["bg_bottom"])
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    ac = theme["accent"]
+
+    # Subtle architectural grid lines
+    step = 90
+    for x in range(0, w, step):
+        od.line([(x, 0), (x, h)], fill=ac + (12,), width=1)
+    for y in range(0, h, step):
+        od.line([(0, y), (w, y)], fill=ac + (12,), width=1)
+
+    # Corner accent diagonal beams
+    od.line([(0, int(h * 0.06)), (w, int(h * 0.01))], fill=ac + (85,), width=4)
+    od.line([(0, int(h * 0.99)), (w, int(h * 0.94))], fill=ac + (85,), width=4)
+
+    # Soft ambient radial glow
+    od.ellipse((w // 6, h // 5, 5 * w // 6, 3 * h // 5), fill=ac + (28,))
+    overlay = overlay.filter(ImageFilter.GaussianBlur(radius=24))
+    return Image.alpha_composite(bg, overlay)
+
+
+def _make_card(w: int, h: int, x1: int, y1: int, x2: int, y2: int, theme: dict, radius: int = 28) -> Image.Image:
+    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    ac = theme["accent"]
+    d.rounded_rectangle(
+        [x1, y1, x2, y2],
+        radius=radius,
+        fill=theme["card_bg"],
+        outline=ac + (160,),
+        width=3,
+    )
+    return layer
+
+
+def generate_motion_graphics_ad(
+    output_dir: str,
+    audio_path: str,
+    store_name: str,
+    headline: str = "أحدث الأجهزة الكهربائية والمنزلية",
+    sub_headline: str = "أجهزة ذكية • موبايلات • تاب • iPad",
+    pillars: list[str] | None = None,
+    brands_line: str = "iPhone • Samsung • LG • TCL • GREE • Toshiba • Midea",
+    address: str = "",
+    contact: str = "",
+    cta: str = "اطلب الآن",
+    aspect: str = "9:16",
+    theme_name: str = "luxury_gold",
+    showcase_bytes: bytes | None = None,
+    scene_images: dict[int, bytes] | None = None,
+    scene_durations: list[float] | None = None,
+    logo_bytes: bytes | None = None,
+    fps: int = 20,
+) -> dict:
+    """Render a clean, agency-style Motion Graphics commercial MP4 with exact per-scene audio sync and multi-image support."""
+    os.makedirs(output_dir, exist_ok=True)
+    w, h = VIDEO_SIZES.get(aspect, (720, 1280))
+    theme = THEMES.get(theme_name, THEMES["luxury_gold"])
+    ac = theme["accent"]
+    pillars = pillars or ["البيع بالنقد", "البيع بالأقساط", "البيع بالجملة"]
+    scene_images = scene_images or {}
+
+    audio_info = MP3(audio_path)
+    total_duration = max(10.0, float(audio_info.info.length) + 0.4)
+    num_scenes = 5
+    if scene_durations and len(scene_durations) == num_scenes:
+        # Normalize durations to match exact total audio length
+        s_sum = sum(scene_durations) or total_duration
+        durations = [d * (total_duration / s_sum) for d in scene_durations]
+    else:
+        durations = [total_duration / num_scenes] * num_scenes
+
+    # Cumulative start/end timestamps for exact audio-visual sync
+    scene_bounds = []
+    cur_t = 0.0
+    for d in durations:
+        scene_bounds.append((cur_t, cur_t + d))
+        cur_t += d
+
+    f_xl = _pick_font(FONT_BOLD_CANDIDATES, int(h * 0.044) if aspect != "16:9" else int(h * 0.062))
+    f_lg = _pick_font(FONT_BOLD_CANDIDATES, int(h * 0.034) if aspect != "16:9" else int(h * 0.048))
+    f_md = _pick_font(FONT_REG_CANDIDATES, int(h * 0.025) if aspect != "16:9" else int(h * 0.035))
+    f_sm = _pick_font(FONT_REG_CANDIDATES, int(h * 0.021) if aspect != "16:9" else int(h * 0.028))
+
+    base_bg = _draw_bg_with_accents(w, h, theme)
+    logo_img = Image.open(io.BytesIO(logo_bytes)).convert("RGBA") if logo_bytes else None
+    showcase_img = Image.open(io.BytesIO(showcase_bytes)).convert("RGBA") if showcase_bytes else None
+    if 1 not in scene_images and showcase_img is not None:
+        scene_images[1] = showcase_bytes
+
+    def _embed_uploaded_photo(base_layer: Image.Image, img_bytes: bytes, y1: int, y2: int) -> Image.Image:
+        pad_x = int(w * 0.06)
+        out = Image.alpha_composite(base_layer, _make_card(w, h, pad_x, y1, w - pad_x, y2, theme, radius=26))
+        up_img = Image.open(io.BytesIO(img_bytes)).convert("RGBA")
+        fitted = _fit_image_contain(up_img, w - pad_x * 2 - 24, y2 - y1 - 24)
+        out.alpha_composite(fitted, ((w - fitted.width) // 2, y1 + (y2 - y1 - fitted.height) // 2))
+        return out
+
+    # Moving bokeh glow
+    bokeh = Image.new("RGBA", (w // 2, w // 2), (0, 0, 0, 0))
+    bd = ImageDraw.Draw(bokeh)
+    bd.ellipse((20, 20, w // 2 - 20, w // 2 - 20), fill=ac + (34,))
+    bokeh = bokeh.filter(ImageFilter.GaussianBlur(radius=45))
+
+    # --- Pre-render Scene 1: Brand Hook & Headline (or uploaded image 0) ---
+    s1_title = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d1 = ImageDraw.Draw(s1_title)
+    st_txt = shape_ar(store_name.strip() or "متجرنا")
+    sb = d1.textbbox((0, 0), st_txt, font=f_lg)
+    sw, sh = sb[2] - sb[0], sb[3] - sb[1]
+    if 0 in scene_images:
+        d1.rounded_rectangle([w // 2 - sw // 2 - 36, int(h * 0.08), w // 2 + sw // 2 + 36, int(h * 0.08) + sh + 24], radius=28, fill=ac + (255,))
+        d1.text((w // 2, int(h * 0.08) + 12 + sh // 2), st_txt, font=f_lg, fill=theme["accent_text"] + (255,), anchor="mm")
+        s1_title = _embed_uploaded_photo(s1_title, scene_images[0], int(h * 0.20), int(h * 0.68))
+        d1 = ImageDraw.Draw(s1_title)
+        d1.text((w // 2, int(h * 0.76)), shape_ar(headline), font=f_lg, fill=theme["text"] + (255,), anchor="mm")
+    else:
+        d1.rounded_rectangle([w // 2 - sw // 2 - 36, int(h * 0.24), w // 2 + sw // 2 + 36, int(h * 0.24) + sh + 28], radius=30, fill=ac + (255,))
+        d1.text((w // 2, int(h * 0.24) + 14 + sh // 2), st_txt, font=f_lg, fill=theme["accent_text"] + (255,), anchor="mm")
+
+        y = int(h * 0.40)
+        for line in wrap_ar(headline, 22)[:3]:
+            d1.text((w // 2, y), line, font=f_xl, fill=theme["text"] + (255,), anchor="ma")
+            y += int(f_xl.size * 1.42)
+        y += 18
+        d1.line([(int(w * 0.25), y), (int(w * 0.75), y)], fill=ac + (220,), width=4)
+        y += 28
+        for line in wrap_ar(sub_headline, 30)[:2]:
+            d1.text((w // 2, y), line, font=f_md, fill=ac + (255,), anchor="ma")
+            y += int(f_md.size * 1.4)
+
+    # --- Pre-render Scene 2: Showcase Card (uploaded image 1 or showcase_img) ---
+    s2_card = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d2 = ImageDraw.Draw(s2_card)
+    d2.text((w // 2, int(h * 0.11)), shape_ar("تشكيلة متكاملة تحت سقف واحد"), font=f_lg, fill=ac + (255,), anchor="mm")
+    if 1 in scene_images:
+        s2_card = _embed_uploaded_photo(s2_card, scene_images[1], int(h * 0.20), int(h * 0.72))
+        d2 = ImageDraw.Draw(s2_card)
+    else:
+        for idx_b, line in enumerate(wrap_ar(headline + " • " + sub_headline, 24)[:4]):
+            d2.text((w // 2, int(h * 0.34) + idx_b * int(f_lg.size * 1.6)), line, font=f_lg, fill=theme["text"] + (255,), anchor="ma")
+    d2.text((w // 2, int(h * 0.80)), shape_ar(sub_headline), font=f_md, fill=theme["text"] + (255,), anchor="mm")
+    d2.text((w // 2, int(h * 0.86)), shape_ar(brands_line), font=f_sm, fill=theme["muted"] + (255,), anchor="mm")
+
+    # --- Pre-render Scene 3: 3 Commercial Pillars (or uploaded image 2) ---
+    s3_cards = []
+    if 2 in scene_images:
+        s3_header = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        d3h = ImageDraw.Draw(s3_header)
+        d3h.text((w // 2, int(h * 0.11)), shape_ar("خيارات دفع مرنة تناسب الجميع"), font=f_lg, fill=ac + (255,), anchor="mm")
+        s3_header = _embed_uploaded_photo(s3_header, scene_images[2], int(h * 0.19), int(h * 0.68))
+        d3h = ImageDraw.Draw(s3_header)
+        d3h.text((w // 2, int(h * 0.77)), shape_ar(" • ".join(pillars[:3])), font=f_lg, fill=theme["text"] + (255,), anchor="mm")
+        d3h.text((w // 2, int(h * 0.84)), shape_ar(brands_line), font=f_sm, fill=ac + (255,), anchor="mm")
+    else:
+        card_w = int(w * 0.80)
+        card_h = int(h * 0.13)
+        start_y = int(h * 0.24)
+        gap = int(h * 0.035)
+        for idx_p, p_text in enumerate(pillars[:3]):
+            cy1 = start_y + idx_p * (card_h + gap)
+            cy2 = cy1 + card_h
+            cx1 = (w - card_w) // 2
+            cx2 = cx1 + card_w
+            c_layer = _make_card(w, h, cx1, cy1, cx2, cy2, theme, radius=24)
+            dc = ImageDraw.Draw(c_layer)
+            dc.text((w // 2, (cy1 + cy2) // 2), shape_ar(p_text), font=f_xl, fill=ac + (255,), anchor="mm")
+            s3_cards.append(c_layer)
+
+        s3_header = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        d3h = ImageDraw.Draw(s3_header)
+        d3h.text((w // 2, int(h * 0.13)), shape_ar("خيارات دفع مرنة تناسب الجميع"), font=f_lg, fill=theme["text"] + (255,), anchor="mm")
+        d3h.text((w // 2, int(h * 0.78)), shape_ar("أشهر الماركات العالمية بضمان حقيقي"), font=f_md, fill=theme["muted"] + (255,), anchor="mm")
+        d3h.text((w // 2, int(h * 0.84)), shape_ar(brands_line), font=f_sm, fill=ac + (255,), anchor="mm")
+
+    # --- Pre-render Scene 4: Location & Service Card (or uploaded image 3) ---
+    if 3 in scene_images:
+        s4_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        d4 = ImageDraw.Draw(s4_layer)
+        d4.text((w // 2, int(h * 0.11)), shape_ar("زوروا معرضنا أو اطلبوا الآن"), font=f_lg, fill=ac + (255,), anchor="mm")
+        s4_layer = _embed_uploaded_photo(s4_layer, scene_images[3], int(h * 0.19), int(h * 0.66))
+        d4 = ImageDraw.Draw(s4_layer)
+        cur_y4 = int(h * 0.73)
+        for line in wrap_ar(address.strip() or store_name, 26)[:2]:
+            d4.text((w // 2, cur_y4), line, font=f_lg, fill=theme["text"] + (255,), anchor="ma")
+            cur_y4 += int(f_lg.size * 1.4)
+    else:
+        s4_layer = _make_card(w, h, int(w * 0.08), int(h * 0.26), int(w * 0.92), int(h * 0.72), theme, radius=32)
+        d4 = ImageDraw.Draw(s4_layer)
+        d4.text((w // 2, int(h * 0.34)), shape_ar("زوروا معرضنا أو اطلبوا الآن"), font=f_lg, fill=ac + (255,), anchor="mm")
+        cur_y4 = int(h * 0.43)
+        for line in wrap_ar(address.strip() or store_name, 26)[:3]:
+            d4.text((w // 2, cur_y4), line, font=f_lg, fill=theme["text"] + (255,), anchor="ma")
+            cur_y4 += int(f_lg.size * 1.45)
+        d4.text((w // 2, int(h * 0.63)), shape_ar("خدمة سريعة وتجهيز فوري للطلبات"), font=f_md, fill=theme["muted"] + (255,), anchor="mm")
+
+    # --- Pre-render Scene 5: Luxury Brand Outro ---
+    s5_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d5 = ImageDraw.Draw(s5_layer)
+    cy5 = int(h * 0.22)
+    if logo_img is not None:
+        lf = _fit_image_contain(logo_img, int(w * 0.40), int(h * 0.20))
+        s5_layer.alpha_composite(lf, ((w - lf.width) // 2, cy5))
+        cy5 += lf.height + int(h * 0.04)
+    else:
+        cy5 = int(h * 0.30)
+
+    d5.text((w // 2, cy5), shape_ar(store_name.strip() or "متجرنا"), font=f_xl, fill=ac + (255,), anchor="ma")
+    cy5 += int(f_xl.size * 1.55)
+    if address.strip():
+        for line in wrap_ar(address.strip(), 30)[:2]:
+            d5.text((w // 2, cy5), line, font=f_md, fill=theme["text"] + (255,), anchor="ma")
+            cy5 += int(f_md.size * 1.4)
+    if contact.strip():
+        cy5 += 14
+        for line in wrap_ar(contact.strip(), 32)[:2]:
+            d5.text((w // 2, cy5), line, font=f_lg, fill=theme["muted"] + (255,), anchor="ma")
+            cy5 += int(f_lg.size * 1.4)
+
+    cta_y = int(h * 0.80)
+    cta_txt = shape_ar(cta.strip() or "اطلب الآن")
+    cb = d5.textbbox((0, 0), cta_txt, font=f_lg)
+    bw = max((cb[2] - cb[0]) + 90, int(w * 0.44))
+    bh = (cb[3] - cb[1]) + 34
+    d5.rounded_rectangle([w // 2 - bw // 2, cta_y - bh // 2, w // 2 + bw // 2, cta_y + bh // 2], radius=bh // 2, fill=ac + (255,))
+    d5.text((w // 2, cta_y), cta_txt, font=f_lg, fill=theme["accent_text"] + (255,), anchor="mm")
+
+    def render_scene(sc_idx: int, local_prog: float, global_t: float) -> Image.Image:
+        frame = base_bg.copy()
+        gx = int(w * 0.25 + math.sin(global_t * 1.1) * (w * 0.20))
+        gy = int(h * 0.22 + math.cos(global_t * 0.9) * (h * 0.14))
+        frame.alpha_composite(bokeh, (max(0, min(w - bokeh.width, gx)), max(0, min(h - bokeh.height, gy))))
+
+        if sc_idx == 0:
+            e = _ease_out(local_prog / 0.28)
+            frame.alpha_composite(s1_title, (0, int((1.0 - e) * 40)))
+        elif sc_idx == 1:
+            e = _ease_out(local_prog / 0.25)
+            frame.alpha_composite(s2_card, (0, int((1.0 - e) * 32)))
+        elif sc_idx == 2:
+            frame.alpha_composite(s3_header, (0, 0))
+            for idx_c, c_img in enumerate(s3_cards):
+                delay = idx_c * 0.14
+                ce = _ease_out(max(0.0, local_prog - delay) / 0.22)
+                if ce > 0.01:
+                    sx = int((1.0 - ce) * (w * 0.45)) * (1 if idx_c % 2 == 0 else -1)
+                    frame.alpha_composite(c_img, (sx, 0))
+        elif sc_idx == 3:
+            e = _ease_out(local_prog / 0.28)
+            frame.alpha_composite(s4_layer, (0, int((1.0 - e) * 35)))
+        else:
+            e = _ease_out(local_prog / 0.25)
+            pulse = int(math.sin(global_t * 4.0) * 4) if local_prog > 0.3 else 0
+            frame.alpha_composite(s5_layer, (0, int((1.0 - e) * 30) + pulse))
+
+        return frame
+
+    filename = f"ad_motion_{int(time.time() * 1000)}.mp4"
+    out_path = os.path.join(output_dir, filename)
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+
+    cmd = [
+        ffmpeg_exe,
+        "-y",
+        "-f", "rawvideo",
+        "-vcodec", "rawvideo",
+        "-pix_fmt", "rgb24",
+        "-s", f"{w}x{h}",
+        "-r", str(fps),
+        "-i", "-",
+        "-i", audio_path,
+        "-c:v", "libx264",
+        "-preset", "veryfast",
+        "-crf", "20",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-shortest",
+        "-movflags", "+faststart",
+        out_path,
+    ]
+
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    total_frames = int(total_duration * fps)
+    fade_frames = max(1, int(0.35 * fps))
+
+    try:
+        for i in range(total_frames):
+            t = i / fps
+            sc_idx = num_scenes - 1
+            for b_idx, (bs, be) in enumerate(scene_bounds):
+                if t < be:
+                    sc_idx = b_idx
+                    break
+            bs, be = scene_bounds[sc_idx]
+            local_t = max(0.0, t - bs)
+            cur_dur = max(0.1, be - bs)
+            local_prog = min(1.0, local_t / cur_dur)
+            local_f = int(local_t * fps)
+
+            frame = render_scene(sc_idx, local_prog, t)
+            if sc_idx > 0 and local_f < fade_frames:
+                alpha = local_f / fade_frames
+                prev_f = render_scene(sc_idx - 1, 1.0, t)
+                frame = Image.blend(prev_f, frame, alpha)
+
+            # Bottom subtle progress bar
+            fd = ImageDraw.Draw(frame)
+            fd.rectangle([0, h - 5, int(w * (i / max(total_frames - 1, 1))), h], fill=ac + (255,))
+
+            try:
+                proc.stdin.write(frame.convert("RGB").tobytes())
+            except BrokenPipeError:
+                break
+
+        try:
+            proc.stdin.close()
+        except BrokenPipeError:
+            pass
+        ret = proc.wait()
+        if ret != 0:
+            raise RuntimeError(f"FFmpeg exited with code {ret}")
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+
+    return {
+        "filename": filename,
+        "path": out_path,
+        "width": w,
+        "height": h,
+        "duration": round(total_duration, 2),
+        "scenes_count": num_scenes,
+        "size_bytes": os.path.getsize(out_path),
+    }
