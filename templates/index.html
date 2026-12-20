@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#e8b954" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="apple-touch-icon" href="/static/icon-192.png" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <title>استوديو إعلانات Pro | محرك الموشن جرافيك الاحترافي</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="26" height="26"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        </div>
+        <div>
+          <h1>استوديو إعلانات <span class="gold-tag">PRO</span></h1>
+          <p>محرك موشن جرافيك سينمائي (HTML5 / CSS3) • موسيقى تلقائية ومؤثرات صوتية • تزامن بالمللي ثانية</p>
+        </div>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button id="btnLivePreview" type="button" class="btn btn-outline">
+          👁️ معاينة فورية
+        </button>
+        <button id="btnProduceStudio" class="btn btn-primary btn-glow">
+          🚀 إنتاج الإعلان الاحترافي (MP4)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container grid-layout">
+    <!-- Left / Main Builder -->
+    <section class="panel controls-panel">
+      <!-- 0. Smart AI Director -->
+      <div class="section-block" style="border-color: rgba(232,185,84,0.34);">
+        <div class="preview-header">
+          <h2 style="margin-bottom:0;">0. المخرج الذكي (AI Director) — املأ الإعلان بضغطة زر</h2>
+          <button id="btnSaveBrandKit" type="button" class="btn btn-outline btn-sm">💾 حفظ هوية المتجر</button>
+        </div>
+        <div class="form-grid">
+          <div class="field full">
+            <label for="aiDirectorPrompt">اكتب فكرة الإعلان أو الصق تفاصيل العرض هنا</label>
+            <textarea id="aiDirectorPrompt" rows="2" placeholder="مثال: تخفيضات كبرى 30% في مطعم أو معرض أجهزة كهربائية أو بوتيك أزياء..."></textarea>
+          </div>
+          <div class="field">
+            <label for="aiFlyerImage">أو ارفع صورة بروشور / إعلان (يقرؤها Gemini Vision)</label>
+            <input id="aiFlyerImage" type="file" accept="image/*" />
+          </div>
+          <div class="field">
+            <label for="geminiApiKey">مفتاح Gemini API (اختياري لقراءة الصور بذكاء)</label>
+            <div style="display:flex; gap:6px;">
+              <input id="geminiApiKey" type="text" placeholder="يعمل محلياً بدون مفتاح أيضاً..." style="flex:1;" />
+              <button id="btnSaveGemini" type="button" class="btn btn-outline btn-sm">حفظ</button>
+            </div>
+          </div>
+          <div class="field full">
+            <button id="btnAiDirect" type="button" class="btn btn-primary full-width">
+              ✨ توليد القالب والعناوين والمزايا والنصوص الصوتية تلقائياً
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1. Theme & Format -->
+      <div class="section-block">
+        <h2>1. الهوية البصرية وقالب الصناعة والمقاس</h2>
+        <div id="themeSwatches" class="theme-grid"></div>
+        <div class="form-grid" style="margin-top:14px;">
+          <div class="field">
+            <label for="templateLayout">قالب التصميم</label>
+            <select id="templateLayout">
+              <option value="corporate_showcase">معارض وشركات وإلكترونيات (Luxury Showcase)</option>
+              <option value="flash_sale">تخفيضات وعروض نارية (Flash Sale)</option>
+              <option value="editorial_grid">مطاعم وأزياء وعطور فاخرة (Editorial Arch)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="aspect">المقاس والدقة</label>
+            <select id="aspect">
+              <option value="9:16">ريلز / تيك توك 9:16 (720×1280 - سريع)</option>
+              <option value="9:16_hd">ريلز Full HD 9:16 (1080×1920 - فائق الدقة)</option>
+              <option value="1:1">مربع 1:1 (1080×1080 - بوست انستغرام/فيسبوك)</option>
+              <option value="16:9">عرضي 16:9 (1280×720 - يوتيوب/شاشات)</option>
+            </select>
+          </div>
+          <div class="field full" style="display:flex; flex-direction:row; flex-wrap:wrap; gap:18px;">
+            <label class="checkbox-label">
+              <input id="autoBrandColor" type="checkbox" />
+              <span>🎨 استخراج ألوان الهوية من الشعار</span>
+            </label>
+            <label class="checkbox-label">
+              <input id="enableCaptions" type="checkbox" checked />
+              <span>💬 ترجمة نصية متزامنة أسفل الفيديو</span>
+            </label>
+            <label class="checkbox-label">
+              <input id="showWatermark" type="checkbox" checked />
+              <span>🏷️ علامة مائية باسم المتجر أعلى الزاوية</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Brand Info & Content -->
+      <div class="section-block">
+        <h2>2. بيانات المتجر / الشركة</h2>
+        <div class="form-grid">
+          <div class="field">
+            <label for="storeName">اسم الشركة / المعرض</label>
+            <input id="storeName" type="text" value="معرض شركة نبع الهادي" />
+          </div>
+          <div class="field">
+            <label for="badgeText">شارة الافتتاحية</label>
+            <input id="badgeText" type="text" value="وجهتكم الأولى للتسوق" />
+          </div>
+          <div class="field full">
+            <label for="headline">العنوان الرئيسي (المشهد 1)</label>
+            <input id="headline" type="text" value="أحدث الأجهزة الكهربائية والمنزلية" />
+          </div>
+          <div class="field full">
+            <label for="subHeadline">الوصف الفرعي</label>
+            <input id="subHeadline" type="text" value="أجهزة ذكية • موبايلات • تاب • iPad" />
+          </div>
+          <div class="field full">
+            <label for="brands">الماركات العالمية (افصل بفاصلة — تظهر في شريط متحرك)</label>
+            <input id="brands" type="text" value="iPhone, Samsung, Realme, TCL, Infinix, Xiaomi, GREE, LG, TOSOT, Midea, TOSHIBA, AUX" />
+          </div>
+          <div class="field full">
+            <label for="address">العنوان الكامل</label>
+            <input id="address" type="text" value="صلاح الدين - قضاء بلد - قرب دجاج سكندر" />
+          </div>
+          <div class="field">
+            <label for="phones">أرقام التواصل / الواتساب (افصل بـ -)</label>
+            <input id="phones" type="text" dir="ltr" value="07728829450 - 07893060007" />
+          </div>
+          <div class="field">
+            <label for="website">الموقع الإلكتروني (اختياري)</label>
+            <input id="website" type="text" dir="ltr" placeholder="nabaa-alhadi.com" value="nabaa-alhadi.com" />
+          </div>
+          <div class="field">
+            <label for="serviceTag">وسام الخدمة (المشهد 4)</label>
+            <input id="serviceTag" type="text" value="توصيل سريع • ضمان حقيقي • خدمة فورية" />
+          </div>
+          <div class="field">
+            <label for="cta">زر الدعوة للطلب (الخاتمة)</label>
+            <input id="cta" type="text" value="اطلب الآن" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Visual Assets -->
+      <div class="section-block">
+        <h2>3. الصور والشعار (تُدمج تلقائياً في بطاقات زجاجية احترافية)</h2>
+        <div class="form-grid">
+          <div class="field">
+            <label for="logoImage">شعار الشركة / اللوغو (PNG شفاف أفضل)</label>
+            <input id="logoImage" type="file" accept="image/*" />
+          </div>
+          <div class="field">
+            <label for="showcaseImage">صورة العرض الرئيسية (المشهد 2)</label>
+            <input id="showcaseImage" type="file" accept="image/*" />
+          </div>
+          <div class="field">
+            <label for="sceneImg0">صورة خلفية الافتتاحية (المشهد 1 - اختياري)</label>
+            <input id="sceneImg0" type="file" accept="image/*" />
+          </div>
+          <div class="field">
+            <label for="sceneImg3">صورة المعرض / الموقع (المشهد 4 - اختياري)</label>
+            <input id="sceneImg3" type="file" accept="image/*" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Pillars (Scene 3) -->
+      <div class="section-block">
+        <h2>4. المزايا / طرق البيع (المشهد 3 — بطاقات متحركة)</h2>
+        <div class="form-grid">
+          <div class="field">
+            <label for="p1t">الميزة 1 (عنوان)</label>
+            <input id="p1t" type="text" value="البيع بالنقد" />
+          </div>
+          <div class="field">
+            <label for="p1d">الميزة 1 (وصف مختصر)</label>
+            <input id="p1d" type="text" value="أسعار منافسة وعروض مستمرة" />
+          </div>
+          <div class="field">
+            <label for="p2t">الميزة 2 (عنوان)</label>
+            <input id="p2t" type="text" value="البيع بالأقساط" />
+          </div>
+          <div class="field">
+            <label for="p2d">الميزة 2 (وصف مختصر)</label>
+            <input id="p2d" type="text" value="دفعات ميسّرة تناسب الجميع" />
+          </div>
+          <div class="field">
+            <label for="p3t">الميزة 3 (عنوان)</label>
+            <input id="p3t" type="text" value="البيع بالجملة" />
+          </div>
+          <div class="field">
+            <label for="p3d">الميزة 3 (وصف مختصر)</label>
+            <input id="p3d" type="text" value="تجهيز خاص للمحال والتجار" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Audio Mastering & Synced Per-Scene Scripts -->
+      <div class="section-block">
+        <div class="preview-header">
+          <h2 style="margin-bottom:0;">5. الهندسة الصوتية والنصوص المتزامنة لكل مشهد</h2>
+          <button id="btnAutoScripts" type="button" class="btn btn-outline btn-sm">✨ توليد النصوص تلقائياً</button>
+        </div>
+        <div class="form-grid" style="margin-bottom:14px;">
+          <div class="field">
+            <label for="voiceSelect">المعلق الصوتي واللهجة</label>
+            <select id="voiceSelect"></select>
+          </div>
+          <div class="field">
+            <label for="musicStyle">الموسيقى الخلفية (تخفض تلقائياً أثناء الكلام)</label>
+            <select id="musicStyle">
+              <option value="luxury_ambient">فاخرة سينمائية هادئة (Luxury Pad)</option>
+              <option value="upbeat_modern">عصرية حيوية سريعة (Upbeat 116 BPM)</option>
+              <option value="none">بدون موسيقى خلفية</option>
+            </select>
+          </div>
+          <div class="field full">
+            <label for="musicFile">أو ارفع موسيقى خلفية خاصة بك (MP3 / WAV - اختياري، تُخفض تلقائياً أثناء الكلام)</label>
+            <input id="musicFile" type="file" accept="audio/*" />
+          </div>
+          <div class="field">
+            <label for="voiceRate">سرعة الصوت: <span id="rateVal">+6%</span></label>
+            <input id="voiceRate" type="range" min="-20" max="25" value="6" step="2" />
+          </div>
+          <div class="field" style="justify-content:center;">
+            <label class="checkbox-label" style="margin-top:20px;">
+              <input id="enableSfx" type="checkbox" checked />
+              <span>🔊 مؤثرات انتقال سينمائية (Whoosh &amp; Pop)</span>
+            </label>
+          </div>
+        </div>
+        <div class="scripts-stack">
+          <div class="field">
+            <label for="script0">نص المشهد 1 (الافتتاحية والترحيب)</label>
+            <textarea id="script0" rows="2">أهلاً بكم في معرض شركة نبع الهادي! كل اللي تحتاجه واللي على بالك بمكان واحد.</textarea>
+          </div>
+          <div class="field">
+            <label for="script1">نص المشهد 2 (العرض والأصناف والماركات)</label>
+            <textarea id="script1" rows="2">نوفر لكم أحدث الأجهزة الكهربائية والمنزلية، والموبايلات والتاب والآيباد من أشهر الماركات العالمية: آيفون، سامسونج، إل جي، توشيبا، غري وميديا.</textarea>
+          </div>
+          <div class="field">
+            <label for="script2">نص المشهد 3 (المزايا وطرق الدفع)</label>
+            <textarea id="script2" rows="2">ومتوفر لدينا البيع بالنقد، والأقساط، والجملة بأفضل الأسعار وضمان حقيقي!</textarea>
+          </div>
+          <div class="field">
+            <label for="script3">نص المشهد 4 (العنوان والخدمة)</label>
+            <textarea id="script3" rows="2">عنواننا: صلاح الدين، قضاء بلد، قرب دجاج سكندر، مع خدمة سريعة وتجهيز فوري للطلبات.</textarea>
+          </div>
+          <div class="field">
+            <label for="script4">نص المشهد 5 (الخاتمة والدعوة للطلب)</label>
+            <textarea id="script4" rows="2">اطلب الآن وتواصل معنا عبر الأرقام الظاهرة على الشاشة!</textarea>
+          </div>
+        </div>
+        <button id="btnProduceStudioBottom" class="btn btn-primary btn-glow full-width" style="margin-top:16px;">
+          🚀 إنتاج الإعلان الاحترافي الكامل (MP4)
+        </button>
+      </div>
+    </section>
+
+    <!-- Right Preview & History -->
+    <section class="panel preview-panel">
+      <div class="section-block sticky-preview">
+        <div class="preview-header">
+          <h2>معاينة الفيديو الاحترافي</h2>
+          <div style="display:flex; gap:6px;">
+            <button id="btnShareVideo" type="button" class="btn btn-outline btn-sm disabled">📤 مشاركة</button>
+            <a id="downloadVideoLink" class="btn btn-outline btn-sm disabled" download>⬇️ MP4</a>
+          </div>
+        </div>
+        <div id="renderProgressBox" class="render-progress" style="display:none;">
+          <div class="rp-top"><span id="rpStage">جاري التجهيز...</span><strong id="rpPct">0%</strong></div>
+          <div class="rp-track"><div id="rpBar" class="rp-bar"></div></div>
+        </div>
+        <div id="videoPreviewBox" class="preview-box">
+          <div class="placeholder">سيظهر الفيديو الإعلاني الاحترافي هنا بعد الإنتاج</div>
+        </div>
+        <div id="timelineInfo" class="timeline-pills"></div>
+
+        <div class="preview-header" style="margin-top:18px;">
+          <h2>الصوت الماستر (تعليق + موسيقى + مؤثرات)</h2>
+          <a id="downloadAudioLink" class="btn btn-outline btn-sm disabled" download>⬇️ MP3</a>
+        </div>
+        <div id="audioPreviewBox" class="audio-box">
+          <div class="placeholder">المسار الصوتي النهائي</div>
+        </div>
+
+        <h2 style="margin-top:18px;">أحدث الإنتاجات</h2>
+        <div id="historyList" class="history-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="previewModal" class="modal-backdrop" style="display:none;">
+    <div class="modal-card">
+      <div class="preview-header" style="margin-bottom:10px;">
+        <h2 style="margin-bottom:0;">👁️ معاينة حية فورية (قبل تصيير MP4)</h2>
+        <button id="btnClosePreview" type="button" class="btn btn-outline btn-sm">✖ إغلاق</button>
+      </div>
+      <div class="modal-iframe-wrap">
+        <iframe id="livePreviewFrame" sandbox="allow-scripts"></iframe>
+      </div>
+    </div>
+  </div>
+  <nav class="mobile-bar">
+    <button id="mBtnProduce" type="button" class="btn btn-primary btn-sm">🚀 إنتاج</button>
+    <button id="mBtnShare" type="button" class="btn btn-outline btn-sm disabled">📤 مشاركة</button>
+    <button id="mBtnInstall" type="button" class="btn btn-outline btn-sm" style="display:none;">📲 تثبيت التطبيق</button>
+  </nav>
+  <div id="toast" class="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
