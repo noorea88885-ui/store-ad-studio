@@ -82,15 +82,22 @@ def generate_motion_graphics_ad(
     showcase_bytes: bytes | None = None,
     scene_images: dict[int, bytes] | None = None,
     scene_durations: list[float] | None = None,
+    scene_scripts: list[str] | None = None,
+    enable_captions: bool = False,
+    show_watermark: bool = False,
     logo_bytes: bytes | None = None,
-    fps: int = 20,
+    fps: int = 15,
+    on_progress=None,
 ) -> dict:
-    """Render a clean, agency-style Motion Graphics commercial MP4 with exact per-scene audio sync and multi-image support."""
+    """Render a clean, low-RAM (~70MB) Motion Graphics commercial MP4 with exact per-scene audio sync."""
     os.makedirs(output_dir, exist_ok=True)
     w, h = VIDEO_SIZES.get(aspect, (720, 1280))
-    theme = THEMES.get(theme_name, THEMES["luxury_gold"])
+    theme = THEMES.get(theme_name, THEMES.get("luxury_noir_gold", THEMES["luxury_gold"]))
     ac = theme["accent"]
-    pillars = pillars or ["البيع بالنقد", "البيع بالأقساط", "البيع بالجملة"]
+    pillars = [
+        (pl.get("title", "") if isinstance(pl, dict) else str(pl))
+        for pl in (pillars or ["البيع بالنقد", "البيع بالأقساط", "البيع بالجملة"])
+    ]
     scene_images = scene_images or {}
 
     audio_info = MP3(audio_path)
@@ -340,6 +347,30 @@ def generate_motion_graphics_ad(
             # Bottom subtle progress bar
             fd = ImageDraw.Draw(frame)
             fd.rectangle([0, h - 5, int(w * (i / max(total_frames - 1, 1))), h], fill=ac + (255,))
+            if show_watermark:
+                wm_txt = shape_ar(store_name.strip() or "متجرنا")
+                wb = fd.textbbox((0, 0), wm_txt, font=f_sm)
+                ww, wh = wb[2] - wb[0], wb[3] - wb[1]
+                fd.rounded_rectangle([w - ww - 54, 28, w - 24, 28 + wh + 18], radius=20, fill=(10, 12, 18, 175), outline=ac + (120,), width=1)
+                fd.text((w - 39 - ww // 2, 28 + (wh + 18) // 2), wm_txt, font=f_sm, fill=theme["text"] + (255,), anchor="mm")
+            if enable_captions and scene_scripts and sc_idx < len(scene_scripts):
+                cap_raw = scene_scripts[sc_idx].strip()
+                if cap_raw:
+                    cap_lines = wrap_ar(cap_raw, 34)[:2]
+                    box_h = len(cap_lines) * int(f_sm.size * 1.45) + 22
+                    by2 = h - 30
+                    by1 = by2 - box_h
+                    fd.rounded_rectangle([32, by1, w - 32, by2], radius=16, fill=(8, 10, 16, 200), outline=ac + (100,), width=1)
+                    cy_cap = by1 + 12
+                    for cl in cap_lines:
+                        fd.text((w // 2, cy_cap), cl, font=f_sm, fill=(255, 255, 255, 255), anchor="ma")
+                        cy_cap += int(f_sm.size * 1.45)
+
+            if on_progress and (i % 15 == 0 or i == total_frames - 1):
+                try:
+                    on_progress(i + 1, total_frames)
+                except Exception:
+                    pass
 
             try:
                 proc.stdin.write(frame.convert("RGB").tobytes())
