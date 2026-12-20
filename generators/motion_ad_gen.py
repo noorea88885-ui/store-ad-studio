@@ -397,3 +397,283 @@ def generate_motion_graphics_ad(
         "scenes_count": num_scenes,
         "size_bytes": os.path.getsize(out_path),
     }
+
+
+def render_cloud_ultra_lite_ad(
+    output_dir: str,
+    audio_path: str,
+    store_name: str,
+    headline: str,
+    sub_headline: str,
+    pillars: list | None = None,
+    brands_line: str = "",
+    address: str = "",
+    contact: str = "",
+    cta: str = "اطلب الآن",
+    aspect: str = "9:16",
+    theme_name: str = "luxury_noir_gold",
+    showcase_bytes: bytes | None = None,
+    scene_images: dict[int, bytes] | None = None,
+    scene_durations: list[float] | None = None,
+    scene_scripts: list[str] | None = None,
+    enable_captions: bool = True,
+    show_watermark: bool = True,
+    logo_bytes: bytes | None = None,
+    on_progress=None,
+) -> dict:
+    """
+    Ultra-low-RAM (<65MB) & ultra-fast cloud renderer for 512MB RAM hosts (Render Free Tier).
+    Pre-renders 5 crisp PNG slides once, then uses single-threaded FFmpeg concat + libx264 ultrafast.
+    """
+    import gc
+    os.makedirs(output_dir, exist_ok=True)
+    cache_dir = os.path.join(output_dir, "_cache")
+    os.makedirs(cache_dir, exist_ok=True)
+    w, h = VIDEO_SIZES.get(aspect, (720, 1280))
+    theme = THEMES.get(theme_name, THEMES.get("luxury_noir_gold", THEMES["luxury_gold"]))
+    ac = theme["accent"]
+    scene_images = scene_images or {}
+    pillars_t = [
+        (pl.get("title", "") if isinstance(pl, dict) else str(pl))
+        for pl in (pillars or ["البيع بالنقد", "البيع بالأقساط", "البيع بالجملة"])
+    ]
+
+    audio_info = MP3(audio_path)
+    total_duration = max(8.0, float(audio_info.info.length))
+    num_scenes = 5
+    if scene_durations and len(scene_durations) == num_scenes:
+        s_sum = sum(scene_durations) or total_duration
+        durations = [max(0.8, d * (total_duration / s_sum)) for d in scene_durations]
+    else:
+        durations = [total_duration / num_scenes] * num_scenes
+
+    f_xl = _pick_font(FONT_BOLD_CANDIDATES, int(h * 0.044) if aspect != "16:9" else int(h * 0.062))
+    f_lg = _pick_font(FONT_BOLD_CANDIDATES, int(h * 0.034) if aspect != "16:9" else int(h * 0.048))
+    f_md = _pick_font(FONT_REG_CANDIDATES, int(h * 0.025) if aspect != "16:9" else int(h * 0.035))
+    f_sm = _pick_font(FONT_REG_CANDIDATES, int(h * 0.021) if aspect != "16:9" else int(h * 0.028))
+
+    base_bg = _draw_bg_with_accents(w, h, theme)
+    logo_img = Image.open(io.BytesIO(logo_bytes)).convert("RGBA") if logo_bytes else None
+    if 1 not in scene_images and showcase_bytes:
+        scene_images[1] = showcase_bytes
+
+    def _embed_photo(layer: Image.Image, b: bytes, y1: int, y2: int) -> Image.Image:
+        pad_x = int(w * 0.06)
+        out = Image.alpha_composite(layer, _make_card(w, h, pad_x, y1, w - pad_x, y2, theme, radius=26))
+        up = Image.open(io.BytesIO(b)).convert("RGBA")
+        fit = _fit_image_contain(up, w - pad_x * 2 - 24, y2 - y1 - 24)
+        out.alpha_composite(fit, ((w - fit.width) // 2, y1 + (y2 - y1 - fit.height) // 2))
+        return out
+
+    # Build 5 crisp slide images
+    slides = []
+
+    # Slide 0: Hero Intro
+    s0 = base_bg.copy()
+    d0 = ImageDraw.Draw(s0)
+    st_txt = shape_ar(store_name.strip() or "متجرنا")
+    sb = d0.textbbox((0, 0), st_txt, font=f_lg)
+    sw, sh = sb[2] - sb[0], sb[3] - sb[1]
+    if 0 in scene_images:
+        d0.rounded_rectangle([w // 2 - sw // 2 - 36, int(h * 0.09), w // 2 + sw // 2 + 36, int(h * 0.09) + sh + 24], radius=28, fill=ac + (255,))
+        d0.text((w // 2, int(h * 0.09) + 12 + sh // 2), st_txt, font=f_lg, fill=theme["accent_text"] + (255,), anchor="mm")
+        s0 = _embed_photo(s0, scene_images[0], int(h * 0.21), int(h * 0.66))
+        d0 = ImageDraw.Draw(s0)
+        d0.text((w // 2, int(h * 0.74)), shape_ar(headline), font=f_lg, fill=theme["text"] + (255,), anchor="mm")
+    else:
+        if logo_img is not None:
+            lf = _fit_image_contain(logo_img, int(w * 0.28), int(h * 0.14))
+            s0.alpha_composite(lf, ((w - lf.width) // 2, int(h * 0.14)))
+            d0 = ImageDraw.Draw(s0)
+            py = int(h * 0.31)
+        else:
+            py = int(h * 0.24)
+        d0.rounded_rectangle([w // 2 - sw // 2 - 36, py, w // 2 + sw // 2 + 36, py + sh + 26], radius=30, fill=ac + (255,))
+        d0.text((w // 2, py + 13 + sh // 2), st_txt, font=f_lg, fill=theme["accent_text"] + (255,), anchor="mm")
+        y = py + sh + 64
+        for line in wrap_ar(headline, 22)[:3]:
+            d0.text((w // 2, y), line, font=f_xl, fill=theme["text"] + (255,), anchor="ma")
+            y += int(f_xl.size * 1.42)
+        y += 18
+        d0.line([(int(w * 0.24), y), (int(w * 0.76), y)], fill=ac + (225,), width=4)
+        y += 28
+        for line in wrap_ar(sub_headline, 30)[:2]:
+            d0.text((w // 2, y), line, font=f_md, fill=ac + (255,), anchor="ma")
+            y += int(f_md.size * 1.4)
+    slides.append(s0)
+
+    # Slide 1: Showcase
+    s1 = base_bg.copy()
+    d1 = ImageDraw.Draw(s1)
+    d1.text((w // 2, int(h * 0.12)), shape_ar(store_name.strip() or "متجرنا"), font=f_lg, fill=ac + (255,), anchor="mm")
+    if 1 in scene_images:
+        s1 = _embed_photo(s1, scene_images[1], int(h * 0.20), int(h * 0.68))
+        d1 = ImageDraw.Draw(s1)
+    else:
+        s1 = Image.alpha_composite(s1, _make_card(w, h, int(w * 0.08), int(h * 0.24), int(w * 0.92), int(h * 0.64), theme, radius=28))
+        d1 = ImageDraw.Draw(s1)
+        yy = int(h * 0.34)
+        for line in wrap_ar(headline, 22)[:2]:
+            d1.text((w // 2, yy), line, font=f_xl, fill=theme["text"] + (255,), anchor="ma")
+            yy += int(f_xl.size * 1.45)
+        yy += 16
+        for line in wrap_ar(sub_headline, 28)[:2]:
+            d1.text((w // 2, yy), line, font=f_md, fill=ac + (255,), anchor="ma")
+            yy += int(f_md.size * 1.4)
+    d1.text((w // 2, int(h * 0.74)), shape_ar(sub_headline), font=f_md, fill=theme["text"] + (255,), anchor="mm")
+    if brands_line.strip():
+        d1.text((w // 2, int(h * 0.80)), shape_ar(brands_line[:46]), font=f_sm, fill=ac + (255,), anchor="mm")
+    slides.append(s1)
+
+    # Slide 2: 3 Commercial Pillars
+    s2 = base_bg.copy()
+    d2 = ImageDraw.Draw(s2)
+    d2.text((w // 2, int(h * 0.14)), shape_ar("مميزاتنا وخدماتنا"), font=f_lg, fill=theme["text"] + (255,), anchor="mm")
+    if 2 in scene_images:
+        s2 = _embed_photo(s2, scene_images[2], int(h * 0.21), int(h * 0.65))
+        d2 = ImageDraw.Draw(s2)
+        d2.text((w // 2, int(h * 0.74)), shape_ar(" • ".join(pillars_t[:3])), font=f_md, fill=ac + (255,), anchor="mm")
+    else:
+        cw, ch, sy, gap = int(w * 0.82), int(h * 0.12), int(h * 0.24), int(h * 0.032)
+        for i_p, pt in enumerate(pillars_t[:3]):
+            y1 = sy + i_p * (ch + gap)
+            y2 = y1 + ch
+            s2 = Image.alpha_composite(s2, _make_card(w, h, (w - cw) // 2, y1, (w + cw) // 2, y2, theme, radius=24))
+            d2 = ImageDraw.Draw(s2)
+            d2.text((w // 2, (y1 + y2) // 2), shape_ar(pt), font=f_lg, fill=ac + (255,), anchor="mm")
+    if brands_line.strip():
+        d2.text((w // 2, int(h * 0.78)), shape_ar(brands_line[:46]), font=f_sm, fill=theme["muted"] + (255,), anchor="mm")
+    slides.append(s2)
+
+    # Slide 3: Location / Trust
+    s3 = base_bg.copy()
+    if 3 in scene_images:
+        d3 = ImageDraw.Draw(s3)
+        d3.text((w // 2, int(h * 0.12)), shape_ar("زورونا أو اطلبوا الآن"), font=f_lg, fill=ac + (255,), anchor="mm")
+        s3 = _embed_photo(s3, scene_images[3], int(h * 0.20), int(h * 0.62))
+        d3 = ImageDraw.Draw(s3)
+        cy3 = int(h * 0.70)
+    else:
+        s3 = Image.alpha_composite(s3, _make_card(w, h, int(w * 0.08), int(h * 0.25), int(w * 0.92), int(h * 0.69), theme, radius=30))
+        d3 = ImageDraw.Draw(s3)
+        d3.text((w // 2, int(h * 0.34)), shape_ar("زورونا أو اطلبوا الآن"), font=f_lg, fill=ac + (255,), anchor="mm")
+        cy3 = int(h * 0.44)
+    for line in wrap_ar(address.strip() or store_name, 26)[:3]:
+        d3.text((w // 2, cy3), line, font=f_lg, fill=theme["text"] + (255,), anchor="ma")
+        cy3 += int(f_lg.size * 1.45)
+    d3.text((w // 2, int(h * 0.61) if 3 not in scene_images else int(h * 0.80)), shape_ar("خدمة سريعة • جودة ومصداقية"), font=f_md, fill=theme["muted"] + (255,), anchor="mm")
+    slides.append(s3)
+
+    # Slide 4: Outro
+    s4 = base_bg.copy()
+    cy4 = int(h * 0.20)
+    if logo_img is not None:
+        lf = _fit_image_contain(logo_img, int(w * 0.38), int(h * 0.19))
+        s4.alpha_composite(lf, ((w - lf.width) // 2, cy4))
+        cy4 += lf.height + 30
+    else:
+        cy4 = int(h * 0.28)
+    d4 = ImageDraw.Draw(s4)
+    d4.text((w // 2, cy4), shape_ar(store_name.strip() or "متجرنا"), font=f_xl, fill=ac + (255,), anchor="ma")
+    cy4 += int(f_xl.size * 1.6)
+    if address.strip():
+        for line in wrap_ar(address.strip(), 30)[:2]:
+            d4.text((w // 2, cy4), line, font=f_md, fill=theme["text"] + (255,), anchor="ma")
+            cy4 += int(f_md.size * 1.4)
+    if contact.strip():
+        cy4 += 16
+        for line in wrap_ar(contact.strip(), 32)[:2]:
+            d4.text((w // 2, cy4), line, font=f_lg, fill=theme["muted"] + (255,), anchor="ma")
+            cy4 += int(f_lg.size * 1.4)
+    cta_y = int(h * 0.76)
+    cta_txt = shape_ar(cta.strip() or "اطلب الآن")
+    cb = d4.textbbox((0, 0), cta_txt, font=f_lg)
+    bw = max((cb[2] - cb[0]) + 90, int(w * 0.44))
+    bh = (cb[3] - cb[1]) + 34
+    d4.rounded_rectangle([w // 2 - bw // 2, cta_y - bh // 2, w // 2 + bw // 2, cta_y + bh // 2], radius=bh // 2, fill=ac + (255,))
+    d4.text((w // 2, cta_y), cta_txt, font=f_lg, fill=theme["accent_text"] + (255,), anchor="mm")
+    slides.append(s4)
+
+    # Decorate each slide with watermark + live caption + progress bar and save PNG
+    stamp = int(time.time() * 1000)
+    png_paths = []
+    elapsed = 0.0
+    for idx, sl in enumerate(slides):
+        fd = ImageDraw.Draw(sl)
+        if show_watermark:
+            wm_txt = shape_ar(store_name.strip() or "متجرنا")
+            wb = fd.textbbox((0, 0), wm_txt, font=f_sm)
+            ww, wh = wb[2] - wb[0], wb[3] - wb[1]
+            fd.rounded_rectangle([w - ww - 54, 28, w - 24, 28 + wh + 18], radius=20, fill=(10, 12, 18, 180), outline=ac + (130,), width=1)
+            fd.text((w - 39 - ww // 2, 28 + (wh + 18) // 2), wm_txt, font=f_sm, fill=theme["text"] + (255,), anchor="mm")
+        if enable_captions and scene_scripts and idx < len(scene_scripts):
+            cap_raw = scene_scripts[idx].strip()
+            if cap_raw:
+                cap_lines = wrap_ar(cap_raw, 34)[:2]
+                box_h = len(cap_lines) * int(f_sm.size * 1.45) + 22
+                by2 = h - 30
+                by1 = by2 - box_h
+                fd.rounded_rectangle([32, by1, w - 32, by2], radius=16, fill=(8, 10, 16, 205), outline=ac + (110,), width=1)
+                cy_cap = by1 + 12
+                for cl in cap_lines:
+                    fd.text((w // 2, cy_cap), cl, font=f_sm, fill=(255, 255, 255, 255), anchor="ma")
+                    cy_cap += int(f_sm.size * 1.45)
+        elapsed += durations[idx]
+        fd.rectangle([0, h - 6, int(w * (elapsed / max(total_duration, 0.1))), h], fill=ac + (255,))
+        pp = os.path.join(cache_dir, f"slide_{stamp}_{idx}.png")
+        sl.convert("RGB").save(pp, format="PNG")
+        png_paths.append(pp)
+        if on_progress:
+            on_progress(idx + 1, 7)
+
+    del slides, base_bg
+    gc.collect()
+
+    # Build FFmpeg concat demuxer file for instant low-RAM MP4 encoding
+    concat_path = os.path.abspath(os.path.join(cache_dir, f"concat_{stamp}.txt"))
+    with open(concat_path, "w", encoding="utf-8") as cf:
+        for pp, dur in zip(png_paths, durations):
+            safe_p = os.path.abspath(pp).replace("\\", "/")
+            cf.write(f"file '{safe_p}'\n")
+            cf.write(f"duration {dur:.3f}\n")
+        cf.write(f"file '{os.path.abspath(png_paths[-1]).replace(chr(92), '/')}'\n")
+
+    filename = f"studio_cloud_{stamp}.mp4"
+    out_path = os.path.join(output_dir, filename)
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+
+    cmd = [
+        ffmpeg_exe, "-y",
+        "-f", "concat", "-safe", "0", "-i", concat_path,
+        "-i", audio_path,
+        "-vf", "fps=10,format=yuv420p",
+        "-c:v", "libx264",
+        "-threads", "1",
+        "-preset", "ultrafast",
+        "-tune", "stillimage",
+        "-crf", "24",
+        "-c:a", "aac", "-b:a", "128k",
+        "-shortest",
+        "-movflags", "+faststart",
+        out_path,
+    ]
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if on_progress:
+        on_progress(7, 7)
+
+    for tmp in png_paths + [concat_path]:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+    return {
+        "filename": filename,
+        "path": out_path,
+        "width": w,
+        "height": h,
+        "duration": round(total_duration, 2),
+        "scenes_count": num_scenes,
+        "size_bytes": os.path.getsize(out_path),
+    }
+
