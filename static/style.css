@@ -114,6 +114,57 @@ body {
   gap: 10px;
 }
 
+.theme-grid-scroll {
+  max-height: 230px;
+  overflow-y: auto;
+  padding-left: 4px;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.chip-btn {
+  border: 1px solid var(--panel-border);
+  background: var(--input-bg);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 99px;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.chip-btn:hover { color: #fff; border-color: rgba(232,185,84,0.45); }
+.chip-btn.active {
+  background: rgba(232,185,84,0.18);
+  border-color: var(--accent);
+  color: var(--accent2);
+}
+
+.adv-details {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255,255,255,0.025);
+  border: 1px dashed rgba(232,185,84,0.34);
+}
+
+.adv-details summary {
+  cursor: pointer;
+  font-weight: 800;
+  font-size: 0.9rem;
+  color: var(--accent2);
+  list-style: none;
+}
+
+.adv-details summary::-webkit-details-marker { display: none; }
+
 @media (max-width: 560px) {
   .theme-grid { grid-template-columns: 1fr; }
 }

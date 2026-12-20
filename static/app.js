@@ -62,26 +62,79 @@ function showToast(msg) {
   setTimeout(() => toast.classList.remove("show"), 3600);
 }
 
+let designCatalog = { total_designs: 1600, themes: [], layouts: [], patterns: [] };
+let activeThemeCategory = "all";
+
+function syncDesignIdFromSelectors() {
+  const layIds = designCatalog.layouts.map((x) => x.id);
+  const palIds = designCatalog.themes.map((x) => x.id);
+  const patIds = designCatalog.patterns.map((x) => x.id);
+  if (!layIds.length || !palIds.length || !patIds.length) return;
+  const li = Math.max(0, layIds.indexOf($("templateLayout").value));
+  const pi = Math.max(0, palIds.indexOf(selectedTheme));
+  const bi = Math.max(0, patIds.indexOf($("bgPattern").value));
+  const id = li * (palIds.length * patIds.length) + pi * patIds.length + bi + 1;
+  if ($("designIdInput")) $("designIdInput").value = id;
+}
+
+function applyDesignId(idVal) {
+  const layIds = designCatalog.layouts.map((x) => x.id);
+  const palIds = designCatalog.themes.map((x) => x.id);
+  const patIds = designCatalog.patterns.map((x) => x.id);
+  if (!layIds.length || !palIds.length || !patIds.length) return;
+  const total = layIds.length * palIds.length * patIds.length;
+  const idx = (Math.max(1, parseInt(idVal, 10) || 1) - 1) % total;
+  const bi = idx % patIds.length;
+  const pi = Math.floor(idx / patIds.length) % palIds.length;
+  const li = Math.floor(idx / (patIds.length * palIds.length)) % layIds.length;
+  $("templateLayout").value = layIds[li];
+  $("bgPattern").value = patIds[bi];
+  selectedTheme = palIds[pi];
+  if ($("designIdInput")) $("designIdInput").value = idx + 1;
+  renderThemesGrid();
+  showToast(`تم تطبيق التصميم رقم #${idx + 1} 🎨`);
+}
+
+function renderThemesGrid() {
+  const box = $("themeSwatches");
+  if (!box) return;
+  box.innerHTML = "";
+  const list = activeThemeCategory === "all"
+    ? designCatalog.themes
+    : designCatalog.themes.filter((t) => t.category === activeThemeCategory);
+  list.forEach((t) => {
+    const card = document.createElement("div");
+    card.className = "theme-card" + (t.id === selectedTheme ? " active" : "");
+    card.innerHTML = `
+      <div class="theme-swatch" style="background:linear-gradient(135deg, ${t.bg3}, ${t.accent});"></div>
+      <div class="theme-name">${t.label}</div>
+    `;
+    card.addEventListener("click", () => {
+      selectedTheme = t.id;
+      box.querySelectorAll(".theme-card").forEach((c) => c.classList.remove("active"));
+      card.classList.add("active");
+      syncDesignIdFromSelectors();
+    });
+    box.appendChild(card);
+  });
+}
+
 async function loadThemes() {
   try {
     const res = await fetch("/api/studio-themes");
     const data = await res.json();
-    const box = $("themeSwatches");
-    box.innerHTML = "";
-    data.themes.forEach((t) => {
-      const card = document.createElement("div");
-      card.className = "theme-card" + (t.id === selectedTheme ? " active" : "");
-      card.innerHTML = `
-        <div class="theme-swatch" style="background:linear-gradient(135deg, ${t.bg3}, ${t.accent});"></div>
-        <div class="theme-name">${t.label}</div>
-      `;
-      card.addEventListener("click", () => {
-        selectedTheme = t.id;
-        box.querySelectorAll(".theme-card").forEach((c) => c.classList.remove("active"));
-        card.classList.add("active");
-      });
-      box.appendChild(card);
-    });
+    designCatalog = {
+      total_designs: data.total_designs || 1600,
+      themes: data.themes || [],
+      layouts: data.layouts || [],
+      patterns: data.patterns || [],
+    };
+    if ($("designCountTag")) {
+      $("designCountTag").textContent = `${designCatalog.total_designs.toLocaleString("en-US")} نموذج`;
+    }
+    if ($("designIdInput")) $("designIdInput").max = designCatalog.total_designs;
+    renderThemesGrid();
+    syncDesignIdFromSelectors();
   } catch (e) {
     // silent
   }
@@ -182,7 +235,17 @@ function collectStudioFormData() {
   const form = new FormData();
   form.append("theme", selectedTheme);
   form.append("template_layout", $("templateLayout").value);
+  form.append("bg_pattern", $("bgPattern") ? $("bgPattern").value : "grid");
   form.append("aspect", $("aspect").value);
+  form.append("media_layout", $("mediaLayout") ? $("mediaLayout").value : "auto");
+  form.append("img_scale", ($("imgScale") ? parseInt($("imgScale").value, 10) / 100 : 1.0).toFixed(2));
+  form.append("text_scale", ($("textScale") ? parseInt($("textScale").value, 10) / 100 : 1.0).toFixed(2));
+  form.append("element_gap", $("elementGap") ? $("elementGap").value : "24");
+  form.append("caption_margin", $("captionMargin") ? $("captionMargin").value : "44");
+  form.append("scene_gap_sec", $("sceneGapSec") ? $("sceneGapSec").value : "0.32");
+  if ($("manualDurations") && $("manualDurations").value.trim()) {
+    form.append("manual_durations", $("manualDurations").value.trim());
+  }
   form.append("auto_brand_color", $("autoBrandColor").checked ? "true" : "false");
   form.append("enable_captions", $("enableCaptions").checked ? "true" : "false");
   form.append("show_watermark", $("showWatermark").checked ? "true" : "false");
@@ -206,6 +269,7 @@ function collectStudioFormData() {
   form.append("pillar_3_desc", $("p3d").value);
 
   form.append("voice", $("voiceSelect").value);
+  form.append("voice_style", $("voiceStyle") ? $("voiceStyle").value : "natural_ad");
   form.append("music_style", $("musicStyle").value);
   form.append("enable_sfx", $("enableSfx").checked ? "true" : "false");
   const rv = parseInt($("voiceRate").value, 10);
@@ -336,9 +400,49 @@ $("btnClosePreview").addEventListener("click", () => {
   $("livePreviewFrame").srcdoc = "";
 });
 
+function updateRateLabel(v) {
+  const mult = (1 + v / 100).toFixed(2);
+  $("rateVal").textContent = `${v > 0 ? "+" : ""}${v}% (${mult}×)`;
+}
 $("voiceRate").addEventListener("input", (e) => {
-  const v = parseInt(e.target.value, 10);
-  $("rateVal").textContent = (v > 0 ? "+" : "") + v + "%";
+  updateRateLabel(parseInt(e.target.value, 10));
+});
+document.querySelectorAll(".rate-preset").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const v = parseInt(btn.dataset.rate, 10);
+    $("voiceRate").value = v;
+    updateRateLabel(v);
+  });
+});
+[
+  ["sceneGapSec", "sceneGapVal", (v) => `${parseFloat(v).toFixed(2)}ث`],
+  ["imgScale", "imgScaleVal", (v) => `${v}%`],
+  ["textScale", "textScaleVal", (v) => `${v}%`],
+  ["elementGap", "elementGapVal", (v) => `${v}px`],
+  ["captionMargin", "captionMarginVal", (v) => `${v}px`],
+].forEach(([id, lblId, fmt]) => {
+  const el = $(id);
+  if (el) el.addEventListener("input", (e) => { if ($(lblId)) $(lblId).textContent = fmt(e.target.value); });
+});
+if ($("templateLayout")) $("templateLayout").addEventListener("change", syncDesignIdFromSelectors);
+if ($("bgPattern")) $("bgPattern").addEventListener("change", syncDesignIdFromSelectors);
+if ($("btnApplyDesignId")) {
+  $("btnApplyDesignId").addEventListener("click", () => applyDesignId($("designIdInput").value));
+}
+if ($("btnRandomDesign")) {
+  $("btnRandomDesign").addEventListener("click", () => {
+    const total = designCatalog.total_designs || 1600;
+    const rid = Math.floor(Math.random() * total) + 1;
+    applyDesignId(rid);
+  });
+}
+document.querySelectorAll("#designCategoryTabs .chip-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeThemeCategory = btn.dataset.cat || "all";
+    document.querySelectorAll("#designCategoryTabs .chip-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderThemesGrid();
+  });
 });
 
 async function loadSettingsAndBrandKit() {
