@@ -225,23 +225,34 @@ async def _gen_batch_tts(texts: list[str], voice: str, rate: str, pitch: str, ca
 
 
 def _gen_single_gemini_tts(text: str, voice_name: str, api_key: str, out_wav: str) -> bool:
-    """Generate ultra-realistic studio audio using Gemini 3.8 Flash TTS (with lite & 2.5 fallbacks)."""
+    """Generate ultra-realistic Iraqi Arabic studio audio using Gemini TTS locked to ar-IQ."""
     if not api_key or not api_key.strip():
         return False
-    models = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts"]
+    models = [
+        "gemini-3.1-flash-tts-preview",
+        "gemini-3.8-flash-lite-tts",
+        "gemini-3.8-flash-tts",
+        "gemini-2.5-flash-preview-tts",
+    ]
+    directed_text = (
+        "[Iraqi Baghdadi Arabic accent, authentic Iraqi pronunciation, "
+        "clear soft Arabic jeem J like Majid and jamee, NEVER Egyptian hard G] "
+        + text.strip()
+    )
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key.strip()}"
         try:
             resp = requests.post(
                 url,
                 json={
-                    "contents": [{"parts": [{"text": text.strip()}]}],
+                    "contents": [{"parts": [{"text": directed_text}]}],
                     "generationConfig": {
                         "responseModalities": ["AUDIO"],
                         "speechConfig": {
+                            "languageCode": "ar-IQ",
                             "voiceConfig": {
                                 "prebuiltVoiceConfig": {"voiceName": voice_name}
-                            }
+                            },
                         },
                     },
                 },
