@@ -71,15 +71,52 @@
 
       <!-- 1. Theme & Format -->
       <div class="section-block">
-        <h2>1. الهوية البصرية وقالب الصناعة والمقاس</h2>
-        <div id="themeSwatches" class="theme-grid"></div>
+        <div class="preview-header" style="margin-bottom:10px; gap:8px; flex-wrap:wrap;">
+          <h2 style="margin-bottom:0;">1. استوديو التصاميم <span class="gold-tag" id="designCountTag">1,600 نموذج</span></h2>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <span style="font-size:0.78rem; color:var(--muted);">رقم النموذج:</span>
+            <input id="designIdInput" type="number" min="1" max="1600" value="1" style="width:74px; padding:5px 8px; text-align:center;" />
+            <button id="btnApplyDesignId" type="button" class="btn btn-outline btn-sm">تطبيق</button>
+            <button id="btnRandomDesign" type="button" class="btn btn-primary btn-sm">🎲 تصميم عشوائي</button>
+          </div>
+        </div>
+        <div id="designCategoryTabs" class="chip-row">
+          <button type="button" class="chip-btn active" data-cat="all">الكل (20)</button>
+          <button type="button" class="chip-btn" data-cat="luxury">فاخر</button>
+          <button type="button" class="chip-btn" data-cat="promo">عروض</button>
+          <button type="button" class="chip-btn" data-cat="tech">تقني</button>
+          <button type="button" class="chip-btn" data-cat="corporate">شركات وقانون</button>
+          <button type="button" class="chip-btn" data-cat="lifestyle">مطاعم وأزياء</button>
+          <button type="button" class="chip-btn" data-cat="light">فاتح مينيمال</button>
+        </div>
+        <div id="themeSwatches" class="theme-grid theme-grid-scroll"></div>
         <div class="form-grid" style="margin-top:14px;">
           <div class="field">
-            <label for="templateLayout">قالب التصميم</label>
+            <label for="templateLayout">هيكل التصميم (10 أنماط مختلفة)</label>
             <select id="templateLayout">
-              <option value="corporate_showcase">معارض وشركات وإلكترونيات (Luxury Showcase)</option>
-              <option value="flash_sale">تخفيضات وعروض نارية (Flash Sale)</option>
-              <option value="editorial_grid">مطاعم وأزياء وعطور فاخرة (Editorial Arch)</option>
+              <option value="corporate_showcase">إطار فخم مركزي (Luxury Showcase)</option>
+              <option value="flash_sale">بوستر عروض جريء (Flash Poster)</option>
+              <option value="editorial_grid">قوس مجلة فاخرة (Editorial Arch)</option>
+              <option value="split_hero">تقسيم نصفي (Split Hero)</option>
+              <option value="spotlight_circle">دائرة سبوتلايت (Spotlight Circle)</option>
+              <option value="diagonal_stripe">شريط مائل ديناميكي (Diagonal)</option>
+              <option value="glass_stack">بطاقات زجاجية عائمة (Glass Stack)</option>
+              <option value="minimal_frame">إطار مينيمال نظيف (Minimal Frame)</option>
+              <option value="sidebar_accent">شريط جانبي هندسي (Sidebar Accent)</option>
+              <option value="magazine_banner">غلاف مجلة عصرية (Magazine Cover)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="bgPattern">زخرفة الخلفية (8 أنماط)</label>
+            <select id="bgPattern">
+              <option value="grid">شبكة معمارية</option>
+              <option value="diagonal">خطوط قطرية</option>
+              <option value="rings">دوائر متحدة المركز</option>
+              <option value="bokeh">بوكيه سينمائي</option>
+              <option value="dots">نقاط حديثة</option>
+              <option value="frame">إطارات زوايا ملكية</option>
+              <option value="beams">أشعة إضاءة</option>
+              <option value="clean">تدرج نظيف</option>
             </select>
           </div>
           <div class="field">
@@ -106,6 +143,44 @@
             </label>
           </div>
         </div>
+        <details class="adv-details">
+          <summary>🎛️ التحكم المتقدم بالأبعاد والمسافات بين اللقطات والنص والصورة</summary>
+          <div class="form-grid" style="margin-top:12px;">
+            <div class="field">
+              <label for="mediaLayout">توزيع الصورة والنص داخل اللقطة</label>
+              <select id="mediaLayout">
+                <option value="auto">تلقائي متوازن (Safe Zone)</option>
+                <option value="image_top">صورة أعلى + نص أسفل (منع التداخل)</option>
+                <option value="text_top">نص أعلى + صورة أسفل</option>
+                <option value="minimal_text">تركيز نصي أنيق بدون إطار صورة</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sceneGapSec">الفاصل الزمني بين اللقطات: <span id="sceneGapVal">0.32ث</span></label>
+              <input id="sceneGapSec" type="range" min="0" max="2.0" value="0.32" step="0.08" />
+            </div>
+            <div class="field">
+              <label for="imgScale">حجم إطار الصورة: <span id="imgScaleVal">100%</span></label>
+              <input id="imgScale" type="range" min="65" max="115" value="100" step="5" />
+            </div>
+            <div class="field">
+              <label for="textScale">حجم الخطوط والنصوص: <span id="textScaleVal">100%</span></label>
+              <input id="textScale" type="range" min="80" max="125" value="100" step="5" />
+            </div>
+            <div class="field">
+              <label for="elementGap">المسافة بين النص والصورة: <span id="elementGapVal">24px</span></label>
+              <input id="elementGap" type="range" min="10" max="60" value="24" step="2" />
+            </div>
+            <div class="field">
+              <label for="captionMargin">هامش الترجمة السفلي (Safe Margin): <span id="captionMarginVal">44px</span></label>
+              <input id="captionMargin" type="range" min="24" max="130" value="44" step="4" />
+            </div>
+            <div class="field full">
+              <label for="manualDurations">مدد اللقطات اليدوية بالثواني (اختياري — اتركه فارغاً للتزامن التلقائي)</label>
+              <input id="manualDurations" type="text" dir="ltr" placeholder="مثال: 4, 6, 5, 4, 4" />
+            </div>
+          </div>
+        </details>
       </div>
 
       <!-- 2. Brand Info & Content -->
@@ -233,8 +308,24 @@
             <input id="musicFile" type="file" accept="audio/*" />
           </div>
           <div class="field">
-            <label for="voiceRate">سرعة الصوت: <span id="rateVal">+6%</span></label>
-            <input id="voiceRate" type="range" min="-20" max="25" value="6" step="2" />
+            <label for="voiceStyle">أسلوب وطريقة الكلام (لجميع الأصوات العراقية)</label>
+            <select id="voiceStyle">
+              <option value="natural_ad">طبيعي إعلاني متوازن</option>
+              <option value="calm_simple">بسيط وهادئ وواضح جداً</option>
+              <option value="energetic_fast">سريع وحماسي ونشيط</option>
+              <option value="luxury_deep">فخم ورزين وواثق</option>
+              <option value="warm_friendly">ترحيبي دافئ وقريب للقلب</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="voiceRate">سرعة الصوت (تعمل مع Gemini وEdge): <span id="rateVal">+6% (1.06×)</span></label>
+            <input id="voiceRate" type="range" min="-25" max="35" value="6" step="2" />
+            <div class="chip-row" style="margin-top:6px;">
+              <button type="button" class="chip-btn rate-preset" data-rate="-16">بطيء 0.84×</button>
+              <button type="button" class="chip-btn rate-preset" data-rate="0">طبيعي 1.00×</button>
+              <button type="button" class="chip-btn rate-preset" data-rate="14">سريع 1.14×</button>
+              <button type="button" class="chip-btn rate-preset" data-rate="28">حماسي 1.28×</button>
+            </div>
           </div>
           <div class="field" style="justify-content:center;">
             <label class="checkbox-label" style="margin-top:20px;">
