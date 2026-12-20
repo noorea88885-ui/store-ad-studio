@@ -312,48 +312,86 @@ def build_synced_master_audio(
     outro_tail_sec: float = 1.4,
 ) -> dict:
     """
-    Generate per-scene audio in parallel (Gemini 3.8 Flash TTS ultra-realistic human voice
-    when selected + API key available, otherwise Edge-TTS Iraqi), compute exact timeline bounds,
-    mix with auto-ducked commercial music bed + transition SFX, and loudnorm-master.
+    Generate consistent single-voice studio audio:
+    - For Gemini voices: ONE single API call for the entire script (100% identical voice,
+      zero 429 rate-limits, natural continuity) with proportional scene timing.
+    - If Gemini fails or no key: ALL scenes fall back together to a single Edge-TTS Iraqi voice.
+    Mixes with auto-ducked commercial music bed + transition SFX, and loudnorm-masters.
     """
     cache_dir = os.path.join(output_dir, "_cache")
     os.makedirs(cache_dir, exist_ok=True)
     stamp = int(time.time() * 1000)
 
     clean_texts = [t.strip() if t and t.strip() else " " for t in scene_texts]
+    tts_paths = []
+    voice_clips = []
+    scene_bounds = []
+    cur_t = 0.0
+    used_single_gemini = False
+
     if voice.startswith("gemini:"):
         vname = voice.split(":", 1)[1].strip() or "Charon"
         key = (gemini_api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
         if key:
-            tts_paths = _gen_batch_gemini_or_fallback(clean_texts, vname, key, rate, pitch, cache_dir, stamp)
+            joined_script = " . ".join(t for t in clean_texts if t.strip())
+            single_wav = os.path.join(cache_dir, f"full_gem_{stamp}.wav")
+            if _gen_single_gemini_tts(joined_script, vname, key, single_wav):
+                used_single_gemini = True
+                tts_paths = [single_wav]
+                full_clip = _decode_audio_to_stereo_np(single_wav, SAMPLE_RATE)
+                full_dur = len(full_clip) / SAMPLE_RATE
+                v_start = lead_in_sec
+                voice_clips = [(int(v_start * SAMPLE_RATE), full_clip)]
+                # Proportional scene durations based on character count of each scene
+                weights = [max(4, len(t.strip())) for t in clean_texts]
+                w_sum = sum(weights) or 1
+                sc_cursor = 0.0
+                for idx, wt in enumerate(weights):
+                    part_dur = (full_dur * wt / w_sum)
+                    if idx == 0:
+                        part_dur += lead_in_sec
+                    if idx == len(weights) - 1:
+                        part_dur += outro_tail_sec
+                    scene_bounds.append({
+                        "index": idx,
+                        "start": round(sc_cursor, 3),
+                        "end": round(sc_cursor + part_dur, 3),
+                        "duration": round(part_dur, 3),
+                        "voice_start": round(v_start if idx == 0 else sc_cursor, 3),
+                        "voice_duration": round(part_dur, 3),
+                    })
+                    sc_cursor += part_dur
+                cur_t = sc_cursor
+            else:
+                # Single-voice fallback for ALL scenes (never mix Gemini + Edge!)
+                fb_voice = "ar-IQ-RanaNeural" if vname in ("Aoede", "Kore", "Leda") else "ar-IQ-BasselNeural"
+                tts_paths = asyncio.run(_gen_batch_tts(clean_texts, fb_voice, rate, pitch, cache_dir, stamp))
         else:
             fb_voice = "ar-IQ-RanaNeural" if vname in ("Aoede", "Kore", "Leda") else "ar-IQ-BasselNeural"
             tts_paths = asyncio.run(_gen_batch_tts(clean_texts, fb_voice, rate, pitch, cache_dir, stamp))
     else:
         tts_paths = asyncio.run(_gen_batch_tts(clean_texts, voice, rate, pitch, cache_dir, stamp))
 
-    # Decode each TTS clip to numpy for sample-accurate placement and ducking
-    voice_clips = []
-    scene_bounds = []
-    cur_t = 0.0
-    for idx, p in enumerate(tts_paths):
-        clip = _decode_audio_to_stereo_np(p, SAMPLE_RATE)
-        dur_clip = len(clip) / SAMPLE_RATE
-        pre_pad = lead_in_sec if idx == 0 else scene_gap_sec * 0.5
-        post_pad = outro_tail_sec if idx == len(tts_paths) - 1 else scene_gap_sec * 0.5
-        sc_start = cur_t
-        v_start = cur_t + pre_pad
-        sc_end = v_start + dur_clip + post_pad
-        scene_bounds.append({
-            "index": idx,
-            "start": round(sc_start, 3),
-            "end": round(sc_end, 3),
-            "duration": round(sc_end - sc_start, 3),
-            "voice_start": round(v_start, 3),
-            "voice_duration": round(dur_clip, 3),
-        })
-        voice_clips.append((int(v_start * SAMPLE_RATE), clip))
-        cur_t = sc_end
+    # For Edge-TTS per-scene mode, decode each clip for exact placement
+    if not used_single_gemini:
+        for idx, p in enumerate(tts_paths):
+            clip = _decode_audio_to_stereo_np(p, SAMPLE_RATE)
+            dur_clip = len(clip) / SAMPLE_RATE
+            pre_pad = lead_in_sec if idx == 0 else scene_gap_sec * 0.5
+            post_pad = outro_tail_sec if idx == len(tts_paths) - 1 else scene_gap_sec * 0.5
+            sc_start = cur_t
+            v_start = cur_t + pre_pad
+            sc_end = v_start + dur_clip + post_pad
+            scene_bounds.append({
+                "index": idx,
+                "start": round(sc_start, 3),
+                "end": round(sc_end, 3),
+                "duration": round(sc_end - sc_start, 3),
+                "voice_start": round(v_start, 3),
+                "voice_duration": round(dur_clip, 3),
+            })
+            voice_clips.append((int(v_start * SAMPLE_RATE), clip))
+            cur_t = sc_end
 
     total_samples = max(int(cur_t * SAMPLE_RATE), SAMPLE_RATE)
     voice_track = np.zeros((total_samples, 2), dtype=np.float64)
