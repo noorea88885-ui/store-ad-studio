@@ -224,8 +224,53 @@ async def _gen_batch_tts(texts: list[str], voice: str, rate: str, pitch: str, ca
     return paths
 
 
-def _gen_single_gemini_tts(text: str, voice_name: str, api_key: str, out_wav: str) -> bool:
-    """Generate ultra-realistic Iraqi Arabic studio audio using Gemini TTS locked to ar-IQ."""
+VOICE_STYLES = {
+    "calm_simple": "calm, simple, slow, crystal-clear everyday delivery with gentle friendly pauses",
+    "natural_ad": "natural, clear, balanced commercial announcer delivery",
+    "energetic_fast": "upbeat, energetic, enthusiastic, punchy modern commercial delivery",
+    "luxury_deep": "prestigious, composed, confident, luxury brand narrator delivery",
+    "warm_friendly": "warm, welcoming, trustworthy, conversational friendly Iraqi delivery",
+}
+
+
+def _rate_to_tempo(rate: str) -> float:
+    """Convert Edge-style rate like '+14%' or '-15%' into FFmpeg atempo multiplier (0.72..1.40)."""
+    try:
+        s = (rate or "0%").strip().replace("%", "").replace("+", "")
+        pct = float(s)
+        return max(0.72, min(1.40, 1.0 + pct / 100.0))
+    except Exception:
+        return 1.0
+
+
+def _apply_atempo_wav(src_wav: str, dst_wav: str, tempo: float) -> str:
+    """Apply clean pitch-preserving FFmpeg atempo time-stretch to Gemini TTS WAV."""
+    if abs(tempo - 1.0) < 0.02:
+        return src_wav
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    subprocess.run(
+        [
+            ffmpeg_exe, "-y", "-i", src_wav,
+            "-af", f"atempo={tempo:.3f}",
+            "-ar", "24000", "-ac", "1",
+            dst_wav,
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return dst_wav
+
+
+def _gen_single_gemini_tts(
+    text: str,
+    voice_name: str,
+    api_key: str,
+    out_wav: str,
+    voice_style: str = "natural_ad",
+    rate: str = "+0%",
+) -> bool:
+    """Generate ultra-realistic Iraqi Arabic studio audio using Gemini TTS locked to ar-IQ, style, and tempo."""
     if not api_key or not api_key.strip():
         return False
     models = [
@@ -234,11 +279,18 @@ def _gen_single_gemini_tts(text: str, voice_name: str, api_key: str, out_wav: st
         "gemini-3.8-flash-tts",
         "gemini-2.5-flash-preview-tts",
     ]
+    style_desc = VOICE_STYLES.get(voice_style, VOICE_STYLES["natural_ad"])
+    tempo = _rate_to_tempo(rate)
+    pace_hint = (
+        "slightly slower clear pace, " if tempo < 0.94
+        else ("brisk energetic pace, " if tempo > 1.12 else "")
+    )
     directed_text = (
-        "[Iraqi Baghdadi Arabic accent, authentic Iraqi pronunciation, "
+        f"[Iraqi Baghdadi Arabic accent, authentic Iraqi pronunciation, {pace_hint}{style_desc}, "
         "clear soft Arabic jeem J like Majid and jamee, NEVER Egyptian hard G] "
         + text.strip()
     )
+    raw_wav = out_wav + ".raw.wav"
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key.strip()}"
         try:
@@ -262,11 +314,20 @@ def _gen_single_gemini_tts(text: str, voice_name: str, api_key: str, out_wav: st
                 data = resp.json()
                 pcm_b64 = data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
                 pcm = base64.b64decode(pcm_b64)
-                with wave.open(out_wav, "wb") as wf:
+                target_raw = raw_wav if abs(tempo - 1.0) >= 0.02 else out_wav
+                with wave.open(target_raw, "wb") as wf:
                     wf.setnchannels(1)
                     wf.setsampwidth(2)
                     wf.setframerate(24000)
                     wf.writeframes(pcm)
+                if abs(tempo - 1.0) >= 0.02:
+                    try:
+                        _apply_atempo_wav(target_raw, out_wav, tempo)
+                    finally:
+                        try:
+                            os.remove(target_raw)
+                        except OSError:
+                            pass
                 return True
         except Exception:
             continue
@@ -303,6 +364,7 @@ def build_synced_master_audio(
     voice: str = "gemini:Charon",
     rate: str = "+6%",
     pitch: str = "+0Hz",
+    voice_style: str = "natural_ad",
     music_style: str = "luxury_ambient",
     custom_music_bytes: bytes | None = None,
     enable_sfx: bool = True,
@@ -310,13 +372,14 @@ def build_synced_master_audio(
     lead_in_sec: float = 0.35,
     scene_gap_sec: float = 0.32,
     outro_tail_sec: float = 1.4,
+    manual_durations: list[float] | None = None,
 ) -> dict:
     """
     Generate consistent single-voice studio audio:
     - For Gemini voices: ONE single API call for the entire script (100% identical voice,
-      zero 429 rate-limits, natural continuity) with proportional scene timing.
+      zero 429 rate-limits, natural continuity) with real FFmpeg atempo speed + Iraqi style.
     - If Gemini fails or no key: ALL scenes fall back together to a single Edge-TTS Iraqi voice.
-    Mixes with auto-ducked commercial music bed + transition SFX, and loudnorm-masters.
+    - Supports configurable scene_gap_sec and optional manual_durations per scene.
     """
     cache_dir = os.path.join(output_dir, "_cache")
     os.makedirs(cache_dir, exist_ok=True)
@@ -328,30 +391,43 @@ def build_synced_master_audio(
     scene_bounds = []
     cur_t = 0.0
     used_single_gemini = False
+    scene_gap_sec = max(0.0, min(2.5, float(scene_gap_sec)))
 
     if voice.startswith("gemini:"):
         vname = voice.split(":", 1)[1].strip() or "Charon"
         key = (gemini_api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
         if key:
-            joined_script = " . ".join(t for t in clean_texts if t.strip())
+            sep = " ... " if scene_gap_sec >= 0.7 else " . "
+            joined_script = sep.join(t for t in clean_texts if t.strip())
             single_wav = os.path.join(cache_dir, f"full_gem_{stamp}.wav")
-            if _gen_single_gemini_tts(joined_script, vname, key, single_wav):
+            if _gen_single_gemini_tts(joined_script, vname, key, single_wav, voice_style=voice_style, rate=rate):
                 used_single_gemini = True
                 tts_paths = [single_wav]
                 full_clip = _decode_audio_to_stereo_np(single_wav, SAMPLE_RATE)
                 full_dur = len(full_clip) / SAMPLE_RATE
                 v_start = lead_in_sec
                 voice_clips = [(int(v_start * SAMPLE_RATE), full_clip)]
-                # Proportional scene durations based on character count of each scene
-                weights = [max(4, len(t.strip())) for t in clean_texts]
-                w_sum = sum(weights) or 1
+                # Either user-specified manual durations (scaled to cover audio) or proportional
+                n_sc = len(clean_texts)
+                total_target = full_dur + lead_in_sec + outro_tail_sec + scene_gap_sec * max(0, n_sc - 1)
+                if manual_durations and len(manual_durations) == n_sc and all(d > 0.3 for d in manual_durations):
+                    m_sum = sum(manual_durations)
+                    part_durs = [float(d) * (total_target / m_sum) for d in manual_durations]
+                else:
+                    weights = [max(4, len(t.strip())) for t in clean_texts]
+                    w_sum = sum(weights) or 1
+                    part_durs = []
+                    for idx, wt in enumerate(weights):
+                        pd = full_dur * wt / w_sum
+                        if idx == 0:
+                            pd += lead_in_sec
+                        if idx == n_sc - 1:
+                            pd += outro_tail_sec
+                        else:
+                            pd += scene_gap_sec
+                        part_durs.append(pd)
                 sc_cursor = 0.0
-                for idx, wt in enumerate(weights):
-                    part_dur = (full_dur * wt / w_sum)
-                    if idx == 0:
-                        part_dur += lead_in_sec
-                    if idx == len(weights) - 1:
-                        part_dur += outro_tail_sec
+                for idx, part_dur in enumerate(part_durs):
                     scene_bounds.append({
                         "index": idx,
                         "start": round(sc_cursor, 3),

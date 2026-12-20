@@ -412,6 +412,13 @@ def render_cloud_ultra_lite_ad(
     cta: str = "اطلب الآن",
     aspect: str = "9:16",
     theme_name: str = "luxury_noir_gold",
+    template_layout: str = "corporate_showcase",
+    bg_pattern: str = "grid",
+    media_layout: str = "auto",
+    img_scale: float = 1.0,
+    text_scale: float = 1.0,
+    element_gap: int = 24,
+    caption_margin: int = 36,
     showcase_bytes: bytes | None = None,
     scene_images: dict[int, bytes] | None = None,
     scene_durations: list[float] | None = None,
@@ -423,16 +430,24 @@ def render_cloud_ultra_lite_ad(
 ) -> dict:
     """
     Ultra-low-RAM (<65MB) & ultra-fast cloud renderer for 512MB RAM hosts (Render Free Tier).
-    Pre-renders 5 crisp PNG slides once, then uses single-threaded FFmpeg concat + libx264 ultrafast.
+    Supports 1,600 procedural designs (10 layouts × 20 palettes × 8 patterns) and full
+    spatial safe-zone controls (media_layout, img_scale, text_scale, element_gap, caption_margin).
     """
     import gc
+    from generators.design_engine import resolve_palette_pil
     os.makedirs(output_dir, exist_ok=True)
     cache_dir = os.path.join(output_dir, "_cache")
     os.makedirs(cache_dir, exist_ok=True)
     w, h = VIDEO_SIZES.get(aspect, (720, 1280))
-    theme = THEMES.get(theme_name, THEMES.get("luxury_noir_gold", THEMES["luxury_gold"]))
+    theme = resolve_palette_pil(theme_name)
     ac = theme["accent"]
+    ac2 = theme.get("accent2", ac)
+    is_light = theme.get("is_light", False)
     scene_images = scene_images or {}
+    img_scale = max(0.60, min(1.20, float(img_scale)))
+    text_scale = max(0.75, min(1.25, float(text_scale)))
+    element_gap = max(10, min(64, int(element_gap)))
+    caption_margin = max(24, min(140, int(caption_margin)))
     pillars_t = [
         (pl.get("title", "") if isinstance(pl, dict) else str(pl))
         for pl in (pillars or ["البيع بالنقد", "البيع بالأقساط", "البيع بالجملة"])
@@ -447,145 +462,276 @@ def render_cloud_ultra_lite_ad(
     else:
         durations = [total_duration / num_scenes] * num_scenes
 
-    f_xl = _pick_font(FONT_BOLD_CANDIDATES, int(h * 0.044) if aspect != "16:9" else int(h * 0.062))
-    f_lg = _pick_font(FONT_BOLD_CANDIDATES, int(h * 0.034) if aspect != "16:9" else int(h * 0.048))
-    f_md = _pick_font(FONT_REG_CANDIDATES, int(h * 0.025) if aspect != "16:9" else int(h * 0.035))
-    f_sm = _pick_font(FONT_REG_CANDIDATES, int(h * 0.021) if aspect != "16:9" else int(h * 0.028))
+    base_xl = int(h * 0.044) if aspect != "16:9" else int(h * 0.060)
+    base_lg = int(h * 0.033) if aspect != "16:9" else int(h * 0.046)
+    base_md = int(h * 0.025) if aspect != "16:9" else int(h * 0.034)
+    base_sm = int(h * 0.021) if aspect != "16:9" else int(h * 0.027)
+    f_xl = _pick_font(FONT_BOLD_CANDIDATES, max(18, int(base_xl * text_scale)))
+    f_lg = _pick_font(FONT_BOLD_CANDIDATES, max(16, int(base_lg * text_scale)))
+    f_md = _pick_font(FONT_REG_CANDIDATES, max(14, int(base_md * text_scale)))
+    f_sm = _pick_font(FONT_REG_CANDIDATES, max(13, int(base_sm * min(text_scale, 1.12))))
 
-    base_bg = _draw_bg_with_accents(w, h, theme)
+    # Procedural background with 8 geometric patterns
+    def _build_patterned_bg() -> Image.Image:
+        bg = _draw_gradient((w, h), theme["bg_top"], theme["bg_bottom"])
+        ov = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        od = ImageDraw.Draw(ov)
+        line_alpha = 28 if is_light else 18
+        if bg_pattern == "grid":
+            step = max(60, w // 9)
+            for gx in range(0, w, step):
+                od.line([(gx, 0), (gx, h)], fill=ac + (line_alpha,), width=1)
+            for gy in range(0, h, step):
+                od.line([(0, gy), (w, gy)], fill=ac + (line_alpha,), width=1)
+        elif bg_pattern == "diagonal":
+            step = 56
+            for offset in range(-h, w + h, step):
+                od.line([(offset, 0), (offset + h, h)], fill=ac + (line_alpha,), width=2)
+        elif bg_pattern == "rings":
+            cx, cy = w // 2, int(h * 0.44)
+            for rr in range(int(w * 0.16), int(max(w, h) * 0.85), int(w * 0.13)):
+                od.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=ac + (line_alpha + 14,), width=2)
+        elif bg_pattern == "bokeh":
+            spots = [(0.18, 0.22, 0.24), (0.82, 0.30, 0.19), (0.25, 0.72, 0.22), (0.78, 0.78, 0.16), (0.50, 0.48, 0.28)]
+            for sx, sy, sr in spots:
+                r = int(min(w, h) * sr)
+                od.ellipse([int(w * sx) - r, int(h * sy) - r, int(w * sx) + r, int(h * sy) + r], fill=ac + (24,))
+            ov = ov.filter(ImageFilter.GaussianBlur(radius=30))
+        elif bg_pattern == "dots":
+            step = 44
+            for gx in range(22, w, step):
+                for gy in range(22, h, step):
+                    od.ellipse([gx - 2, gy - 2, gx + 2, gy + 2], fill=ac + (line_alpha + 20,))
+        elif bg_pattern == "frame":
+            m = 28
+            od.rectangle([m, m, w - m, h - m], outline=ac + (95,), width=3)
+            od.rectangle([m + 12, m + 12, w - m - 12, h - m - 12], outline=ac2 + (55,), width=1)
+        elif bg_pattern == "beams":
+            for i_b in range(4):
+                x0 = int(w * (0.1 + i_b * 0.26))
+                od.polygon([(x0, 0), (x0 + 70, 0), (x0 - 90, h), (x0 - 190, h)], fill=ac + (14,))
+        # Subtle layout-specific architectural signature
+        if template_layout == "sidebar_accent":
+            od.rectangle([0, 0, int(w * 0.045), h], fill=ac + (235,))
+            od.rectangle([int(w * 0.045), 0, int(w * 0.056), h], fill=ac2 + (170,))
+        elif template_layout == "diagonal_stripe":
+            od.polygon([(0, 0), (w, 0), (w, int(h * 0.09)), (0, int(h * 0.16))], fill=ac + (58,))
+            od.polygon([(0, int(h * 0.90)), (w, int(h * 0.84)), (w, h), (0, h)], fill=ac + (45,))
+        elif template_layout == "flash_sale":
+            od.rectangle([0, 0, w, int(h * 0.022)], fill=ac + (255,))
+            od.rectangle([0, h - int(h * 0.022), w, h], fill=ac2 + (255,))
+        elif template_layout == "editorial_grid":
+            od.rounded_rectangle([24, 24, w - 24, h - 24], radius=int(w * 0.08), outline=ac + (115,), width=2)
+        elif template_layout == "magazine_banner":
+            od.rectangle([0, 0, w, int(h * 0.08)], fill=ac + (245,))
+            od.line([(36, int(h * 0.098)), (w - 36, int(h * 0.098))], fill=ac + (120,), width=2)
+        elif template_layout == "minimal_frame":
+            od.rectangle([38, 38, w - 38, h - 38], outline=ac + (100,), width=2)
+        elif template_layout == "spotlight_circle":
+            rr = int(min(w, h) * 0.42)
+            od.ellipse([w // 2 - rr, int(h * 0.46) - rr, w // 2 + rr, int(h * 0.46) + rr], fill=ac + (14,), outline=ac + (58,), width=2)
+        elif template_layout == "split_hero":
+            od.rectangle([0, int(h * 0.50), w, h], fill=theme["card_bg"][:3] + (145,))
+        return Image.alpha_composite(bg, ov)
+
+    base_bg = _build_patterned_bg()
     logo_img = Image.open(io.BytesIO(logo_bytes)).convert("RGBA") if logo_bytes else None
     if 1 not in scene_images and showcase_bytes:
         scene_images[1] = showcase_bytes
 
+    # Safe vertical bounds strictly clear of watermark (top) and caption (bottom)
+    safe_top = int(h * 0.09) + (18 if template_layout == "magazine_banner" else 0)
+    cap_reserve = (int(f_sm.size * 3.1) + caption_margin) if enable_captions else (caption_margin + 24)
+    safe_bot = h - cap_reserve
+
     def _embed_photo(layer: Image.Image, b: bytes, y1: int, y2: int) -> Image.Image:
-        pad_x = int(w * 0.06)
-        out = Image.alpha_composite(layer, _make_card(w, h, pad_x, y1, w - pad_x, y2, theme, radius=26))
+        y1 = max(safe_top, y1)
+        y2 = min(safe_bot, max(y1 + 120, y2))
+        pad_x = int(w * (0.09 if template_layout == "minimal_frame" else 0.06))
+        rad = (y2 - y1) // 2 if template_layout == "spotlight_circle" else (48 if template_layout == "editorial_grid" else 26)
+        out = Image.alpha_composite(layer, _make_card(w, h, pad_x, y1, w - pad_x, y2, theme, radius=min(rad, 64)))
         up = Image.open(io.BytesIO(b)).convert("RGBA")
-        fit = _fit_image_contain(up, w - pad_x * 2 - 24, y2 - y1 - 24)
+        fit = _fit_image_contain(up, max(40, w - pad_x * 2 - 22), max(40, y2 - y1 - 22))
         out.alpha_composite(fit, ((w - fit.width) // 2, y1 + (y2 - y1 - fit.height) // 2))
         return out
 
-    # Build 5 crisp slide images
+    def _compute_image_zone(has_top_hdr: bool = True, has_bot_txt: bool = True) -> tuple[int, int]:
+        avail = safe_bot - safe_top
+        hdr_h = int(f_lg.size * 2.1) + element_gap if has_top_hdr else 0
+        txt_h = int(f_md.size * 3.4) + element_gap if has_bot_txt else 0
+        raw_img_h = int(max(160, (avail - hdr_h - txt_h) * img_scale))
+        max_img_h = max(140, avail - hdr_h - txt_h)
+        img_h = min(raw_img_h, max_img_h)
+        if media_layout == "text_top":
+            y2 = safe_bot - element_gap // 2
+            y1 = max(safe_top + hdr_h + txt_h, y2 - img_h)
+        elif media_layout == "image_top":
+            y1 = safe_top + (int(f_lg.size * 1.4) if has_top_hdr else 0)
+            y2 = min(safe_bot - txt_h, y1 + img_h)
+        else:
+            y1 = safe_top + hdr_h
+            y2 = min(safe_bot - txt_h, y1 + img_h)
+        return y1, max(y1 + 120, y2)
+
+    def _draw_centered_lines(draw_obj, lines: list[str], y_start: int, font_obj, color_rgba, line_mult: float = 1.42) -> int:
+        yy = y_start
+        for ln in lines:
+            if yy + font_obj.size > safe_bot:
+                break
+            draw_obj.text((w // 2, yy), ln, font=font_obj, fill=color_rgba, anchor="ma")
+            yy += int(font_obj.size * line_mult)
+        return yy
+
+    # Build 5 crisp slide images respecting media_layout & safe zones
     slides = []
+    st_txt = shape_ar(store_name.strip() or "متجرنا")
 
     # Slide 0: Hero Intro
     s0 = base_bg.copy()
     d0 = ImageDraw.Draw(s0)
-    st_txt = shape_ar(store_name.strip() or "متجرنا")
     sb = d0.textbbox((0, 0), st_txt, font=f_lg)
     sw, sh = sb[2] - sb[0], sb[3] - sb[1]
-    if 0 in scene_images:
-        d0.rounded_rectangle([w // 2 - sw // 2 - 36, int(h * 0.09), w // 2 + sw // 2 + 36, int(h * 0.09) + sh + 24], radius=28, fill=ac + (255,))
-        d0.text((w // 2, int(h * 0.09) + 12 + sh // 2), st_txt, font=f_lg, fill=theme["accent_text"] + (255,), anchor="mm")
-        s0 = _embed_photo(s0, scene_images[0], int(h * 0.21), int(h * 0.66))
-        d0 = ImageDraw.Draw(s0)
-        d0.text((w // 2, int(h * 0.74)), shape_ar(headline), font=f_lg, fill=theme["text"] + (255,), anchor="mm")
-    else:
-        if logo_img is not None:
-            lf = _fit_image_contain(logo_img, int(w * 0.28), int(h * 0.14))
-            s0.alpha_composite(lf, ((w - lf.width) // 2, int(h * 0.14)))
-            d0 = ImageDraw.Draw(s0)
-            py = int(h * 0.31)
+    if 0 in scene_images and media_layout != "minimal_text":
+        y1, y2 = _compute_image_zone(has_top_hdr=True, has_bot_txt=True)
+        pill_y = safe_top + 6
+        d0.rounded_rectangle([w // 2 - sw // 2 - 32, pill_y, w // 2 + sw // 2 + 32, pill_y + sh + 20], radius=24, fill=ac + (255,))
+        d0.text((w // 2, pill_y + 10 + sh // 2), st_txt, font=f_lg, fill=theme["accent_text"] + (255,), anchor="mm")
+        if media_layout == "text_top":
+            _draw_centered_lines(d0, wrap_ar(headline, 24)[:2], pill_y + sh + 20 + element_gap, f_lg, theme["text"] + (255,))
+            s0 = _embed_photo(s0, scene_images[0], y1, y2)
         else:
-            py = int(h * 0.24)
-        d0.rounded_rectangle([w // 2 - sw // 2 - 36, py, w // 2 + sw // 2 + 36, py + sh + 26], radius=30, fill=ac + (255,))
-        d0.text((w // 2, py + 13 + sh // 2), st_txt, font=f_lg, fill=theme["accent_text"] + (255,), anchor="mm")
-        y = py + sh + 64
-        for line in wrap_ar(headline, 22)[:3]:
-            d0.text((w // 2, y), line, font=f_xl, fill=theme["text"] + (255,), anchor="ma")
-            y += int(f_xl.size * 1.42)
-        y += 18
-        d0.line([(int(w * 0.24), y), (int(w * 0.76), y)], fill=ac + (225,), width=4)
-        y += 28
-        for line in wrap_ar(sub_headline, 30)[:2]:
-            d0.text((w // 2, y), line, font=f_md, fill=ac + (255,), anchor="ma")
-            y += int(f_md.size * 1.4)
+            s0 = _embed_photo(s0, scene_images[0], y1, y2)
+            d0 = ImageDraw.Draw(s0)
+            _draw_centered_lines(d0, wrap_ar(headline, 24)[:2], y2 + element_gap, f_lg, theme["text"] + (255,))
+    else:
+        py = safe_top + int(h * 0.14)
+        if logo_img is not None:
+            lf = _fit_image_contain(logo_img, int(w * 0.28), int(h * 0.13))
+            s0.alpha_composite(lf, ((w - lf.width) // 2, py))
+            d0 = ImageDraw.Draw(s0)
+            py += lf.height + element_gap
+        d0.rounded_rectangle([w // 2 - sw // 2 - 34, py, w // 2 + sw // 2 + 34, py + sh + 24], radius=26, fill=ac + (255,))
+        d0.text((w // 2, py + 12 + sh // 2), st_txt, font=f_lg, fill=theme["accent_text"] + (255,), anchor="mm")
+        yy = py + sh + 24 + element_gap * 2
+        yy = _draw_centered_lines(d0, wrap_ar(headline, 22)[:3], yy, f_xl, theme["text"] + (255,))
+        yy += element_gap // 2
+        d0.line([(int(w * 0.24), yy), (int(w * 0.76), yy)], fill=ac + (225,), width=4)
+        yy += element_gap
+        _draw_centered_lines(d0, wrap_ar(sub_headline, 30)[:2], yy, f_md, ac + (255,))
     slides.append(s0)
 
     # Slide 1: Showcase
     s1 = base_bg.copy()
     d1 = ImageDraw.Draw(s1)
-    d1.text((w // 2, int(h * 0.12)), shape_ar(store_name.strip() or "متجرنا"), font=f_lg, fill=ac + (255,), anchor="mm")
-    if 1 in scene_images:
-        s1 = _embed_photo(s1, scene_images[1], int(h * 0.20), int(h * 0.68))
-        d1 = ImageDraw.Draw(s1)
+    d1.text((w // 2, safe_top + int(f_lg.size * 0.8)), st_txt, font=f_lg, fill=ac + (255,), anchor="mm")
+    if 1 in scene_images and media_layout != "minimal_text":
+        y1, y2 = _compute_image_zone(has_top_hdr=True, has_bot_txt=True)
+        if media_layout == "text_top":
+            yy = _draw_centered_lines(d1, wrap_ar(sub_headline, 28)[:2], safe_top + int(f_lg.size * 1.8) + element_gap // 2, f_md, theme["text"] + (255,))
+            s1 = _embed_photo(s1, scene_images[1], max(yy + element_gap // 2, y1), y2)
+        else:
+            s1 = _embed_photo(s1, scene_images[1], y1, y2)
+            d1 = ImageDraw.Draw(s1)
+            yy = _draw_centered_lines(d1, wrap_ar(sub_headline, 30)[:2], y2 + element_gap, f_md, theme["text"] + (255,))
+            if brands_line.strip():
+                _draw_centered_lines(d1, wrap_ar(brands_line[:52], 38)[:1], yy + 6, f_sm, ac + (255,))
     else:
-        s1 = Image.alpha_composite(s1, _make_card(w, h, int(w * 0.08), int(h * 0.24), int(w * 0.92), int(h * 0.64), theme, radius=28))
+        c_top = safe_top + int(f_lg.size * 2.1) + element_gap
+        c_bot = safe_bot - int(f_md.size * 2.8) - element_gap
+        s1 = Image.alpha_composite(s1, _make_card(w, h, int(w * 0.08), c_top, int(w * 0.92), c_bot, theme, radius=28))
         d1 = ImageDraw.Draw(s1)
-        yy = int(h * 0.34)
-        for line in wrap_ar(headline, 22)[:2]:
-            d1.text((w // 2, yy), line, font=f_xl, fill=theme["text"] + (255,), anchor="ma")
-            yy += int(f_xl.size * 1.45)
-        yy += 16
-        for line in wrap_ar(sub_headline, 28)[:2]:
-            d1.text((w // 2, yy), line, font=f_md, fill=ac + (255,), anchor="ma")
-            yy += int(f_md.size * 1.4)
-    d1.text((w // 2, int(h * 0.74)), shape_ar(sub_headline), font=f_md, fill=theme["text"] + (255,), anchor="mm")
-    if brands_line.strip():
-        d1.text((w // 2, int(h * 0.80)), shape_ar(brands_line[:46]), font=f_sm, fill=ac + (255,), anchor="mm")
+        yy = c_top + (c_bot - c_top) // 4
+        yy = _draw_centered_lines(d1, wrap_ar(headline, 22)[:2], yy, f_xl, theme["text"] + (255,))
+        yy += element_gap
+        _draw_centered_lines(d1, wrap_ar(sub_headline, 28)[:2], yy, f_md, ac + (255,))
+        if brands_line.strip():
+            _draw_centered_lines(d1, [shape_ar(brands_line[:48])], c_bot + element_gap, f_sm, ac + (255,))
     slides.append(s1)
 
-    # Slide 2: 3 Commercial Pillars
+    # Slide 2: 3 Commercial Pillars (auto-fit / wrap inside card width — zero overflow!)
     s2 = base_bg.copy()
     d2 = ImageDraw.Draw(s2)
-    d2.text((w // 2, int(h * 0.14)), shape_ar("مميزاتنا وخدماتنا"), font=f_lg, fill=theme["text"] + (255,), anchor="mm")
-    if 2 in scene_images:
-        s2 = _embed_photo(s2, scene_images[2], int(h * 0.21), int(h * 0.65))
+    d2.text((w // 2, safe_top + int(f_lg.size * 0.8)), shape_ar("مميزاتنا وخدماتنا"), font=f_lg, fill=theme["text"] + (255,), anchor="mm")
+    if 2 in scene_images and media_layout != "minimal_text":
+        y1, y2 = _compute_image_zone(has_top_hdr=True, has_bot_txt=True)
+        s2 = _embed_photo(s2, scene_images[2], y1, y2)
         d2 = ImageDraw.Draw(s2)
-        d2.text((w // 2, int(h * 0.74)), shape_ar(" • ".join(pillars_t[:3])), font=f_md, fill=ac + (255,), anchor="mm")
+        yy = _draw_centered_lines(d2, wrap_ar(" - ".join(pillars_t[:3]), 32)[:2], y2 + element_gap, f_md, ac + (255,))
+        if brands_line.strip():
+            _draw_centered_lines(d2, [shape_ar(brands_line[:46])], yy + 6, f_sm, theme["muted"] + (255,))
     else:
-        cw, ch, sy, gap = int(w * 0.82), int(h * 0.12), int(h * 0.24), int(h * 0.032)
+        avail_p = safe_bot - (safe_top + int(f_lg.size * 2.1))
+        gap_p = max(14, min(element_gap + 6, int(avail_p * 0.06)))
+        ch = max(78, min(int(h * 0.14), (avail_p - gap_p * 4) // 3))
+        cw = int(w * 0.86)
+        inner_max_w = cw - 52
+        sy = safe_top + int(f_lg.size * 2.0) + max(16, (avail_p - (3 * ch + 2 * gap_p)) // 2)
         for i_p, pt in enumerate(pillars_t[:3]):
-            y1 = sy + i_p * (ch + gap)
-            y2 = y1 + ch
-            s2 = Image.alpha_composite(s2, _make_card(w, h, (w - cw) // 2, y1, (w + cw) // 2, y2, theme, radius=24))
+            yy1 = sy + i_p * (ch + gap_p)
+            yy2 = yy1 + ch
+            s2 = Image.alpha_composite(s2, _make_card(w, h, (w - cw) // 2, yy1, (w + cw) // 2, yy2, theme, radius=24))
             d2 = ImageDraw.Draw(s2)
-            d2.text((w // 2, (y1 + y2) // 2), shape_ar(pt), font=f_lg, fill=ac + (255,), anchor="mm")
-    if brands_line.strip():
-        d2.text((w // 2, int(h * 0.78)), shape_ar(brands_line[:46]), font=f_sm, fill=theme["muted"] + (255,), anchor="mm")
+            if template_layout in ("flash_sale", "sidebar_accent"):
+                d2.rounded_rectangle([(w - cw) // 2, yy1, (w - cw) // 2 + 12, yy2], radius=6, fill=ac + (255,))
+            # Auto-shrink font or wrap to 2 lines so text always stays neatly inside the card
+            pt_s = shape_ar(pt)
+            pf = f_lg
+            tb = d2.textbbox((0, 0), pt_s, font=pf)
+            if (tb[2] - tb[0]) > inner_max_w:
+                pf = _pick_font(FONT_BOLD_CANDIDATES, max(16, int(f_lg.size * 0.78)))
+                tb = d2.textbbox((0, 0), pt_s, font=pf)
+            if (tb[2] - tb[0]) > inner_max_w:
+                wlines = wrap_ar(pt, 24)[:2]
+                pf_w = _pick_font(FONT_BOLD_CANDIDATES, max(15, int(f_lg.size * 0.72)))
+                total_h = len(wlines) * int(pf_w.size * 1.32)
+                wy = (yy1 + yy2 - total_h) // 2
+                for wl in wlines:
+                    d2.text((w // 2, wy), wl, font=pf_w, fill=ac + (255,), anchor="ma")
+                    wy += int(pf_w.size * 1.32)
+            else:
+                d2.text((w // 2, (yy1 + yy2) // 2), pt_s, font=pf, fill=ac + (255,), anchor="mm")
     slides.append(s2)
 
     # Slide 3: Location / Trust
     s3 = base_bg.copy()
-    if 3 in scene_images:
+    if 3 in scene_images and media_layout != "minimal_text":
         d3 = ImageDraw.Draw(s3)
-        d3.text((w // 2, int(h * 0.12)), shape_ar("زورونا أو اطلبوا الآن"), font=f_lg, fill=ac + (255,), anchor="mm")
-        s3 = _embed_photo(s3, scene_images[3], int(h * 0.20), int(h * 0.62))
+        d3.text((w // 2, safe_top + int(f_lg.size * 0.8)), shape_ar("زورونا أو اطلبوا الآن"), font=f_lg, fill=ac + (255,), anchor="mm")
+        y1, y2 = _compute_image_zone(has_top_hdr=True, has_bot_txt=True)
+        s3 = _embed_photo(s3, scene_images[3], y1, y2)
         d3 = ImageDraw.Draw(s3)
-        cy3 = int(h * 0.70)
+        yy = _draw_centered_lines(d3, wrap_ar(address.strip() or store_name, 26)[:2], y2 + element_gap, f_md, theme["text"] + (255,))
+        _draw_centered_lines(d3, [shape_ar("خدمة سريعة - جودة ومصداقية")], yy + 6, f_sm, theme["muted"] + (255,))
     else:
-        s3 = Image.alpha_composite(s3, _make_card(w, h, int(w * 0.08), int(h * 0.25), int(w * 0.92), int(h * 0.69), theme, radius=30))
+        c_top = safe_top + int(h * 0.08)
+        c_bot = safe_bot - int(h * 0.06)
+        s3 = Image.alpha_composite(s3, _make_card(w, h, int(w * 0.08), c_top, int(w * 0.92), c_bot, theme, radius=30))
         d3 = ImageDraw.Draw(s3)
-        d3.text((w // 2, int(h * 0.34)), shape_ar("زورونا أو اطلبوا الآن"), font=f_lg, fill=ac + (255,), anchor="mm")
-        cy3 = int(h * 0.44)
-    for line in wrap_ar(address.strip() or store_name, 26)[:3]:
-        d3.text((w // 2, cy3), line, font=f_lg, fill=theme["text"] + (255,), anchor="ma")
-        cy3 += int(f_lg.size * 1.45)
-    d3.text((w // 2, int(h * 0.61) if 3 not in scene_images else int(h * 0.80)), shape_ar("خدمة سريعة • جودة ومصداقية"), font=f_md, fill=theme["muted"] + (255,), anchor="mm")
+        cy3 = c_top + (c_bot - c_top) // 5
+        d3.text((w // 2, cy3), shape_ar("زورونا أو اطلبوا الآن"), font=f_lg, fill=ac + (255,), anchor="mm")
+        cy3 += int(f_lg.size * 1.9) + element_gap // 2
+        cy3 = _draw_centered_lines(d3, wrap_ar(address.strip() or store_name, 26)[:3], cy3, f_lg, theme["text"] + (255,))
+        _draw_centered_lines(d3, [shape_ar("خدمة سريعة - جودة ومصداقية")], min(c_bot - int(f_md.size * 2), cy3 + element_gap), f_md, theme["muted"] + (255,))
     slides.append(s3)
 
     # Slide 4: Outro
     s4 = base_bg.copy()
-    cy4 = int(h * 0.20)
+    cy4 = safe_top + int(h * 0.06)
     if logo_img is not None:
-        lf = _fit_image_contain(logo_img, int(w * 0.38), int(h * 0.19))
+        lf = _fit_image_contain(logo_img, int(w * 0.34), int(h * 0.16))
         s4.alpha_composite(lf, ((w - lf.width) // 2, cy4))
-        cy4 += lf.height + 30
+        cy4 += lf.height + element_gap
     else:
-        cy4 = int(h * 0.28)
+        cy4 += int(h * 0.05)
     d4 = ImageDraw.Draw(s4)
-    d4.text((w // 2, cy4), shape_ar(store_name.strip() or "متجرنا"), font=f_xl, fill=ac + (255,), anchor="ma")
-    cy4 += int(f_xl.size * 1.6)
+    cy4 = _draw_centered_lines(d4, [st_txt], cy4, f_xl, ac + (255,))
+    cy4 += element_gap // 2
     if address.strip():
-        for line in wrap_ar(address.strip(), 30)[:2]:
-            d4.text((w // 2, cy4), line, font=f_md, fill=theme["text"] + (255,), anchor="ma")
-            cy4 += int(f_md.size * 1.4)
+        cy4 = _draw_centered_lines(d4, wrap_ar(address.strip(), 30)[:2], cy4, f_md, theme["text"] + (255,))
+        cy4 += element_gap // 2
     if contact.strip():
-        cy4 += 16
-        for line in wrap_ar(contact.strip(), 32)[:2]:
-            d4.text((w // 2, cy4), line, font=f_lg, fill=theme["muted"] + (255,), anchor="ma")
-            cy4 += int(f_lg.size * 1.4)
-    cta_y = int(h * 0.76)
+        cy4 = _draw_centered_lines(d4, wrap_ar(contact.strip(), 32)[:2], cy4, f_lg, theme["muted"] + (255,))
+    cta_y = min(safe_bot - int(f_lg.size * 1.4), max(cy4 + element_gap + 44, int(h * 0.72)))
     cta_txt = shape_ar(cta.strip() or "اطلب الآن")
     cb = d4.textbbox((0, 0), cta_txt, font=f_lg)
     bw = max((cb[2] - cb[0]) + 90, int(w * 0.44))
@@ -601,19 +747,20 @@ def render_cloud_ultra_lite_ad(
     for idx, sl in enumerate(slides):
         fd = ImageDraw.Draw(sl)
         if show_watermark:
-            wm_txt = shape_ar(store_name.strip() or "متجرنا")
-            wb = fd.textbbox((0, 0), wm_txt, font=f_sm)
+            wb = fd.textbbox((0, 0), st_txt, font=f_sm)
             ww, wh = wb[2] - wb[0], wb[3] - wb[1]
-            fd.rounded_rectangle([w - ww - 54, 28, w - 24, 28 + wh + 18], radius=20, fill=(10, 12, 18, 180), outline=ac + (130,), width=1)
-            fd.text((w - 39 - ww // 2, 28 + (wh + 18) // 2), wm_txt, font=f_sm, fill=theme["text"] + (255,), anchor="mm")
+            wm_bg = (255, 255, 255, 200) if is_light else (10, 12, 18, 180)
+            fd.rounded_rectangle([w - ww - 54, 26, w - 24, 26 + wh + 18], radius=20, fill=wm_bg, outline=ac + (135,), width=1)
+            fd.text((w - 39 - ww // 2, 26 + (wh + 18) // 2), st_txt, font=f_sm, fill=theme["text"] + (255,), anchor="mm")
         if enable_captions and scene_scripts and idx < len(scene_scripts):
             cap_raw = scene_scripts[idx].strip()
             if cap_raw:
                 cap_lines = wrap_ar(cap_raw, 34)[:2]
                 box_h = len(cap_lines) * int(f_sm.size * 1.45) + 22
-                by2 = h - 30
+                by2 = h - caption_margin
                 by1 = by2 - box_h
-                fd.rounded_rectangle([32, by1, w - 32, by2], radius=16, fill=(8, 10, 16, 205), outline=ac + (110,), width=1)
+                cap_bg = (20, 22, 28, 215) if is_light else (8, 10, 16, 210)
+                fd.rounded_rectangle([32, by1, w - 32, by2], radius=16, fill=cap_bg, outline=ac + (120,), width=1)
                 cy_cap = by1 + 12
                 for cl in cap_lines:
                     fd.text((w // 2, cy_cap), cl, font=f_sm, fill=(255, 255, 255, 255), anchor="ma")

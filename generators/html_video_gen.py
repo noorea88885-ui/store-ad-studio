@@ -275,7 +275,13 @@ def _build_ad_html(payload: dict) -> str:
     )
     caption_html = '<div class="sub-caption" id="sub-caption"></div>' if enable_captions else ""
     layout = payload.get("template_layout", "corporate_showcase")
-    layout_class = f"layout-{html.escape(layout)}"
+    bg_pattern = payload.get("bg_pattern", "grid")
+    media_layout = payload.get("media_layout", "auto")
+    img_scale = max(0.60, min(1.20, float(payload.get("img_scale", 1.0))))
+    text_scale = max(0.75, min(1.25, float(payload.get("text_scale", 1.0))))
+    element_gap = max(10, min(64, int(payload.get("element_gap", 24))))
+    caption_margin = max(24, min(140, int(payload.get("caption_margin", 56))))
+    layout_class = f"layout-{html.escape(layout)} pat-{html.escape(bg_pattern)} media-{html.escape(media_layout)}"
     return f"""<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -299,6 +305,10 @@ def _build_ad_html(payload: dict) -> str:
     --card-bg: {theme['card_bg']};
     --card-border: {theme['card_border']};
     --btn-text: {theme['btn_text']};
+    --img-scale: {img_scale:.2f};
+    --txt-scale: {text_scale:.2f};
+    --el-gap: {element_gap}px;
+    --cap-margin: {caption_margin}px;
   }}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html, body {{
@@ -760,6 +770,79 @@ def _build_ad_html(payload: dict) -> str:
     height: 2px;
   }}
 
+  /* Extended 8 background patterns & 10 layout archetypes */
+  .pat-diagonal .bg-grid {{
+    background-image: repeating-linear-gradient(-45deg, rgba(var(--accent-rgb), 0.08) 0 2px, transparent 2px calc(38px * var(--s)));
+    background-size: auto;
+  }}
+  .pat-rings .bg-grid {{
+    background-image: repeating-radial-gradient(circle at 50% 44%, rgba(var(--accent-rgb), 0.11) 0 2px, transparent 2px calc(74px * var(--s)));
+    background-size: auto;
+  }}
+  .pat-bokeh .bg-grid {{
+    background-image:
+      radial-gradient(circle at 18% 24%, rgba(var(--accent-rgb), 0.22) 0, transparent 28%),
+      radial-gradient(circle at 82% 72%, rgba(var(--accent-rgb), 0.18) 0, transparent 30%),
+      radial-gradient(circle at 60% 35%, rgba(var(--accent-rgb), 0.10) 0, transparent 25%);
+    background-size: auto;
+  }}
+  .pat-dots .bg-grid {{
+    background-image: radial-gradient(rgba(var(--accent-rgb), 0.22) 2px, transparent 2px);
+    background-size: calc(36px * var(--s)) calc(36px * var(--s));
+  }}
+  .pat-frame .bg-grid {{
+    background-image: none;
+    inset: calc(28px * var(--s));
+    border: calc(3px * var(--s)) solid rgba(var(--accent-rgb), 0.42);
+    border-radius: calc(20px * var(--s));
+    mask-image: none; -webkit-mask-image: none;
+  }}
+  .pat-beams .bg-grid {{
+    background-image: repeating-linear-gradient(112deg, transparent 0 calc(110px * var(--s)), rgba(var(--accent-rgb), 0.08) calc(110px * var(--s)) calc(170px * var(--s)));
+    background-size: auto;
+  }}
+  .pat-clean .bg-grid {{ background-image: none; }}
+
+  .layout-split_hero .scene-inner {{
+    gap: calc(var(--el-gap) * var(--s));
+    justify-content: space-between;
+  }}
+  .layout-spotlight_circle .media-frame,
+  .layout-spotlight_circle .logo-ring {{
+    border-radius: 999px !important;
+    box-shadow: 0 0 0 calc(8px * var(--s)) rgba(var(--accent-rgb), 0.18), 0 18px 44px rgba(0,0,0,0.45);
+  }}
+  .layout-diagonal_stripe::before {{
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: calc(110px * var(--s));
+    background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.34), transparent);
+    clip-path: polygon(0 0, 100% 0, 100% 45%, 0 100%);
+    z-index: 2; pointer-events: none;
+  }}
+  .layout-glass_stack .pillar-card,
+  .layout-glass_stack .media-frame {{
+    backdrop-filter: blur(16px);
+    box-shadow: 0 14px 36px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.18);
+  }}
+  .layout-minimal_frame {{
+    box-shadow: inset 0 0 0 calc(26px * var(--s)) var(--bg1), inset 0 0 0 calc(28px * var(--s)) rgba(var(--accent-rgb), 0.45);
+  }}
+  .layout-sidebar_accent::before {{
+    content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: calc(22px * var(--s));
+    background: linear-gradient(180deg, var(--accent), var(--accent2));
+    z-index: 4; pointer-events: none;
+  }}
+  .layout-magazine_banner::before {{
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: calc(74px * var(--s));
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    opacity: 0.92; z-index: 2; pointer-events: none;
+  }}
+  .scene .headline, .scene h1 {{ font-size: calc(1em * var(--txt-scale)); }}
+  .media-frame {{ transform: scale(var(--img-scale)); transform-origin: center center; }}
+  .scene-inner {{ gap: calc(var(--el-gap) * var(--s)); }}
+  .media-text_top .showcase-wrap, .media-text_top .media-frame {{ order: 2; }}
+  .media-text_top .scene-sub, .media-text_top .brands-wrap {{ order: 1; }}
+  .media-minimal_text .media-frame {{ display: none !important; }}
+
   /* Live Subtitle Caption Bar & Corner Watermark */
   .wm-badge {{
     position: absolute; top: calc(44px * var(--s)); right: calc(34px * var(--s));
@@ -777,7 +860,7 @@ def _build_ad_html(payload: dict) -> str:
   .sub-caption {{
     position: absolute;
     left: calc(36px * var(--s)); right: calc(36px * var(--s));
-    bottom: calc(56px * var(--s));
+    bottom: calc(var(--cap-margin) * var(--s));
     padding: calc(12px * var(--s)) calc(20px * var(--s));
     border-radius: calc(16px * var(--s));
     background: rgba(8, 10, 16, 0.72);
@@ -1120,6 +1203,12 @@ def build_preview_html(
     aspect: str = "9:16",
     theme_name: str = "luxury_noir_gold",
     template_layout: str = "corporate_showcase",
+    bg_pattern: str = "grid",
+    media_layout: str = "auto",
+    img_scale: float = 1.0,
+    text_scale: float = 1.0,
+    element_gap: int = 24,
+    caption_margin: int = 56,
     auto_brand_color: bool = False,
     enable_captions: bool = True,
     show_watermark: bool = True,
@@ -1129,11 +1218,12 @@ def build_preview_html(
     logo_bytes: bytes | None = None,
 ) -> str:
     """Build an auto-looping live animated HTML5 preview (0.3s, zero FFmpeg wait)."""
+    from generators.design_engine import resolve_palette_css
     w, h = VIDEO_DIMENSIONS.get(aspect, (720, 1280))
     theme = (
         extract_brand_theme(logo_bytes, theme_name)
         if auto_brand_color and logo_bytes
-        else dict(STUDIO_THEMES.get(theme_name, STUDIO_THEMES["luxury_noir_gold"]))
+        else resolve_palette_css(theme_name)
     )
     scene_uris = {str(k): _bytes_to_data_uri(b, max_dim=800) for k, b in (scene_images or {}).items() if b}
     bounds = [
@@ -1145,6 +1235,12 @@ def build_preview_html(
         "height": h,
         "theme": theme,
         "template_layout": template_layout,
+        "bg_pattern": bg_pattern,
+        "media_layout": media_layout,
+        "img_scale": img_scale,
+        "text_scale": text_scale,
+        "element_gap": element_gap,
+        "caption_margin": caption_margin,
         "enable_captions": enable_captions,
         "show_watermark": show_watermark,
         "scene_scripts": scene_scripts or [],
@@ -1204,6 +1300,12 @@ def render_studio_html_video(
     aspect: str = "9:16",
     theme_name: str = "luxury_noir_gold",
     template_layout: str = "corporate_showcase",
+    bg_pattern: str = "grid",
+    media_layout: str = "auto",
+    img_scale: float = 1.0,
+    text_scale: float = 1.0,
+    element_gap: int = 24,
+    caption_margin: int = 56,
     auto_brand_color: bool = False,
     enable_captions: bool = True,
     show_watermark: bool = True,
@@ -1215,6 +1317,7 @@ def render_studio_html_video(
     on_progress=None,
 ) -> dict:
     """Render an agency-grade HTML5/CSS3/SVG commercial MP4 using headless Chrome/Edge + FFmpeg."""
+    from generators.design_engine import resolve_palette_css
     if not fps or fps <= 0:
         fps = int(os.environ.get("RENDER_FPS", "15"))
     os.makedirs(output_dir, exist_ok=True)
@@ -1222,7 +1325,7 @@ def render_studio_html_video(
     theme = (
         extract_brand_theme(logo_bytes, theme_name)
         if auto_brand_color and logo_bytes
-        else dict(STUDIO_THEMES.get(theme_name, STUDIO_THEMES["luxury_noir_gold"]))
+        else resolve_palette_css(theme_name)
     )
 
     scene_uris = {}
@@ -1236,6 +1339,12 @@ def render_studio_html_video(
         "height": h,
         "theme": theme,
         "template_layout": template_layout,
+        "bg_pattern": bg_pattern,
+        "media_layout": media_layout,
+        "img_scale": img_scale,
+        "text_scale": text_scale,
+        "element_gap": element_gap,
+        "caption_margin": caption_margin,
         "enable_captions": enable_captions,
         "show_watermark": show_watermark,
         "scene_scripts": scene_scripts or [],
