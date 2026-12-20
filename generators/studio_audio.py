@@ -269,15 +269,17 @@ def _gen_single_gemini_tts(
     out_wav: str,
     voice_style: str = "natural_ad",
     rate: str = "+0%",
-) -> bool:
-    """Generate ultra-realistic Iraqi Arabic studio audio using Gemini TTS locked to ar-IQ, style, and tempo."""
+) -> tuple[bool, str]:
+    """Generate Iraqi Arabic studio audio using Gemini TTS locked to ar-IQ.
+    Returns (success, model_used_or_reason). Drops gemini-2.5-flash-preview-tts
+    because it frequently flips to Egyptian hard G.
+    """
     if not api_key or not api_key.strip():
-        return False
+        return False, "no_api_key"
     models = [
         "gemini-3.1-flash-tts-preview",
-        "gemini-3.8-flash-lite-tts",
         "gemini-3.8-flash-tts",
-        "gemini-2.5-flash-preview-tts",
+        "gemini-3.8-flash-lite-tts",
     ]
     style_desc = VOICE_STYLES.get(voice_style, VOICE_STYLES["natural_ad"])
     tempo = _rate_to_tempo(rate)
@@ -286,11 +288,13 @@ def _gen_single_gemini_tts(
         else ("brisk energetic pace, " if tempo > 1.12 else "")
     )
     directed_text = (
-        f"[Iraqi Baghdadi Arabic accent, authentic Iraqi pronunciation, {pace_hint}{style_desc}, "
-        "clear soft Arabic jeem J like Majid and jamee, NEVER Egyptian hard G] "
+        f"[Read strictly in Baghdadi Iraqi Arabic (ar-IQ), NOT Egyptian Arabic. {pace_hint}{style_desc}. "
+        "CRITICAL PHONETIC RULE: pronounce EVERY Arabic letter ج as soft postalveolar J (like English 'jump' / Majid ماجد / jamee جميع / jomla جملة / ajhiza أجهزة), "
+        "NEVER Egyptian hard G (never 'g', never 'Magid', never 'k/g')] "
         + text.strip()
     )
     raw_wav = out_wav + ".raw.wav"
+    saw_429 = False
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key.strip()}"
         try:
@@ -310,6 +314,9 @@ def _gen_single_gemini_tts(
                 },
                 timeout=35,
             )
+            if resp.status_code == 429:
+                saw_429 = True
+                continue
             if resp.status_code == 200:
                 data = resp.json()
                 pcm_b64 = data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
@@ -328,10 +335,10 @@ def _gen_single_gemini_tts(
                             os.remove(target_raw)
                         except OSError:
                             pass
-                return True
+                return True, model
         except Exception:
             continue
-    return False
+    return False, ("quota_429" if saw_429 else "gemini_error")
 
 
 def _gen_batch_gemini_or_fallback(
@@ -346,7 +353,8 @@ def _gen_batch_gemini_or_fallback(
     def _worker(args):
         idx, txt = args
         wav_path = os.path.join(cache_dir, f"sc_gem_{stamp}_{idx}.wav")
-        if _gen_single_gemini_tts(txt, voice_name, api_key, wav_path):
+        ok_gem, _ = _gen_single_gemini_tts(txt, voice_name, api_key, wav_path)
+        if ok_gem:
             return wav_path
         # Safe fallback to Iraqi Edge-TTS if Gemini TTS fails for a line
         mp3_path = os.path.join(cache_dir, f"sc_fb_{stamp}_{idx}.mp3")
@@ -391,6 +399,9 @@ def build_synced_master_audio(
     scene_bounds = []
     cur_t = 0.0
     used_single_gemini = False
+    voice_used = voice
+    model_used = "edge-tts"
+    accent_note = ""
     scene_gap_sec = max(0.0, min(2.5, float(scene_gap_sec)))
 
     if voice.startswith("gemini:"):
@@ -400,8 +411,12 @@ def build_synced_master_audio(
             sep = " ... " if scene_gap_sec >= 0.7 else " . "
             joined_script = sep.join(t for t in clean_texts if t.strip())
             single_wav = os.path.join(cache_dir, f"full_gem_{stamp}.wav")
-            if _gen_single_gemini_tts(joined_script, vname, key, single_wav, voice_style=voice_style, rate=rate):
+            ok_gem, info_gem = _gen_single_gemini_tts(joined_script, vname, key, single_wav, voice_style=voice_style, rate=rate)
+            if ok_gem:
                 used_single_gemini = True
+                model_used = info_gem
+                voice_used = f"gemini:{vname}"
+                accent_note = f"Gemini ({info_gem}) - لهجة عراقية ar-IQ"
                 tts_paths = [single_wav]
                 full_clip = _decode_audio_to_stereo_np(single_wav, SAMPLE_RATE)
                 full_dur = len(full_clip) / SAMPLE_RATE
@@ -441,11 +456,22 @@ def build_synced_master_audio(
             else:
                 # Single-voice fallback for ALL scenes (never mix Gemini + Edge!)
                 fb_voice = "ar-IQ-RanaNeural" if vname in ("Aoede", "Kore", "Leda") else "ar-IQ-BasselNeural"
+                voice_used = fb_voice
+                model_used = f"edge-tts-fallback:{info_gem}"
+                accent_note = (
+                    f"تم استخدام {fb_voice} (عراقي أصلي 100%) بسبب بلوغ حد Gemini المجاني (429)"
+                    if info_gem == "quota_429"
+                    else f"تم استخدام {fb_voice} (عراقي أصلي 100%) كبديل تلقائي"
+                )
                 tts_paths = asyncio.run(_gen_batch_tts(clean_texts, fb_voice, rate, pitch, cache_dir, stamp))
         else:
             fb_voice = "ar-IQ-RanaNeural" if vname in ("Aoede", "Kore", "Leda") else "ar-IQ-BasselNeural"
+            voice_used = fb_voice
+            model_used = "edge-tts-no-key"
+            accent_note = f"تم استخدام {fb_voice} (عراقي أصلي 100% — بدون مفتاح Gemini)"
             tts_paths = asyncio.run(_gen_batch_tts(clean_texts, fb_voice, rate, pitch, cache_dir, stamp))
     else:
+        accent_note = f"صوت Edge مباشر ({voice})"
         tts_paths = asyncio.run(_gen_batch_tts(clean_texts, voice, rate, pitch, cache_dir, stamp))
 
     # For Edge-TTS per-scene mode, decode each clip for exact placement
@@ -584,4 +610,7 @@ def build_synced_master_audio(
         "audio_filename": os.path.basename(final_mp3),
         "total_duration": round(cur_t, 3),
         "scenes": scene_bounds,
+        "voice_used": voice_used,
+        "model_used": model_used,
+        "accent_note": accent_note,
     }
