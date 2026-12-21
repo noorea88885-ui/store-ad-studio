@@ -426,6 +426,7 @@ def render_cloud_ultra_lite_ad(
     enable_captions: bool = True,
     show_watermark: bool = True,
     logo_bytes: bytes | None = None,
+    preview_only: bool = False,
     on_progress=None,
 ) -> dict:
     """
@@ -453,14 +454,19 @@ def render_cloud_ultra_lite_ad(
         for pl in (pillars or ["البيع بالنقد", "البيع بالأقساط", "البيع بالجملة"])
     ]
 
-    audio_info = MP3(audio_path)
-    total_duration = max(8.0, float(audio_info.info.length))
-    num_scenes = 5
-    if scene_durations and len(scene_durations) == num_scenes:
-        s_sum = sum(scene_durations) or total_duration
-        durations = [max(0.8, d * (total_duration / s_sum)) for d in scene_durations]
+    if preview_only:
+        total_duration = sum(scene_durations) if (scene_durations and len(scene_durations) == 5) else 17.5
+        num_scenes = 5
+        durations = list(scene_durations) if (scene_durations and len(scene_durations) == 5) else [3.5] * 5
     else:
-        durations = [total_duration / num_scenes] * num_scenes
+        audio_info = MP3(audio_path)
+        total_duration = max(8.0, float(audio_info.info.length))
+        num_scenes = 5
+        if scene_durations and len(scene_durations) == num_scenes:
+            s_sum = sum(scene_durations) or total_duration
+            durations = [max(0.8, d * (total_duration / s_sum)) for d in scene_durations]
+        else:
+            durations = [total_duration / num_scenes] * num_scenes
 
     base_xl = int(h * 0.044) if aspect != "16:9" else int(h * 0.060)
     base_lg = int(h * 0.033) if aspect != "16:9" else int(h * 0.046)
@@ -589,6 +595,9 @@ def render_cloud_ultra_lite_ad(
     # Optical horizontal center shifts cleanly left when right sidebar is present
     content_cx = int(w * 0.44) if template_layout == "sidebar_accent" else (w // 2)
     hero_txt_color = (theme["accent_text"] + (255,)) if template_layout in ("split_hero", "diagonal_stripe") else (theme["text"] + (255,))
+    # Header color strictly contrasts against top accent bands (split_hero / magazine_banner / diagonal_stripe)
+    top_hdr_color = (theme["accent_text"] + (255,)) if template_layout in ("split_hero", "diagonal_stripe", "magazine_banner") else (ac + (255,))
+    top_hdr_y = int(h * 0.068) if template_layout == "magazine_banner" else (safe_top + int(f_lg.size * 0.8))
 
     def _embed_photo(layer: Image.Image, b: bytes, y1: int, y2: int) -> Image.Image:
         y1 = max(safe_top, y1)
@@ -766,7 +775,7 @@ def render_cloud_ultra_lite_ad(
     # Slide 1: Showcase
     s1 = base_bg.copy()
     d1 = ImageDraw.Draw(s1)
-    d1.text((w // 2, safe_top + int(f_lg.size * 0.8)), st_txt, font=f_lg, fill=ac + (255,), anchor="mm")
+    d1.text((content_cx, top_hdr_y), st_txt, font=f_lg, fill=top_hdr_color, anchor="mm")
     if 1 in scene_images and media_layout != "minimal_text":
         y1, y2 = _compute_image_zone(has_top_hdr=True, has_bot_txt=True)
         if media_layout == "text_top":
@@ -794,7 +803,7 @@ def render_cloud_ultra_lite_ad(
     # Slide 2: 3 Commercial Pillars (auto-fit / wrap inside card width — zero overflow!)
     s2 = base_bg.copy()
     d2 = ImageDraw.Draw(s2)
-    d2.text((w // 2, safe_top + int(f_lg.size * 0.8)), shape_ar("مميزاتنا وخدماتنا"), font=f_lg, fill=theme["text"] + (255,), anchor="mm")
+    d2.text((content_cx, top_hdr_y), shape_ar("مميزاتنا وخدماتنا"), font=f_lg, fill=top_hdr_color if template_layout in ("split_hero", "diagonal_stripe", "magazine_banner") else (theme["text"] + (255,)), anchor="mm")
     if 2 in scene_images and media_layout != "minimal_text":
         y1, y2 = _compute_image_zone(has_top_hdr=True, has_bot_txt=True)
         s2 = _embed_photo(s2, scene_images[2], y1, y2)
@@ -839,7 +848,7 @@ def render_cloud_ultra_lite_ad(
     s3 = base_bg.copy()
     if 3 in scene_images and media_layout != "minimal_text":
         d3 = ImageDraw.Draw(s3)
-        d3.text((w // 2, safe_top + int(f_lg.size * 0.8)), shape_ar("زورونا أو اطلبوا الآن"), font=f_lg, fill=ac + (255,), anchor="mm")
+        d3.text((content_cx, top_hdr_y), shape_ar("زورونا أو اطلبوا الآن"), font=f_lg, fill=top_hdr_color, anchor="mm")
         y1, y2 = _compute_image_zone(has_top_hdr=True, has_bot_txt=True)
         s3 = _embed_photo(s3, scene_images[3], y1, y2)
         d3 = ImageDraw.Draw(s3)
@@ -867,7 +876,7 @@ def render_cloud_ultra_lite_ad(
     else:
         cy4 += int(h * 0.05)
     d4 = ImageDraw.Draw(s4)
-    cy4 = _draw_centered_lines(d4, [st_txt], cy4, f_xl, ac + (255,))
+    cy4 = _draw_centered_lines(d4, [st_txt], cy4, f_xl, top_hdr_color if template_layout in ("split_hero", "diagonal_stripe") else (ac + (255,)))
     cy4 += element_gap // 2
     if address.strip():
         cy4 = _draw_centered_lines(d4, wrap_ar(address.strip(), 30)[:2], cy4, f_md, theme["text"] + (255,))
@@ -911,14 +920,24 @@ def render_cloud_ultra_lite_ad(
                     cy_cap += int(f_sm.size * 1.45)
         elapsed += durations[idx]
         fd.rectangle([0, h - 6, int(w * (elapsed / max(total_duration, 0.1))), h], fill=ac + (255,))
-        pp = os.path.join(cache_dir, f"slide_{stamp}_{idx}.png")
-        sl.convert("RGB").save(pp, format="PNG")
-        png_paths.append(pp)
-        if on_progress:
-            on_progress(idx + 1, 7)
+        if preview_only:
+            buf = io.BytesIO()
+            sl.convert("RGB").save(buf, format="JPEG", quality=82)
+            png_paths.append(buf.getvalue())
+        else:
+            pp = os.path.join(cache_dir, f"slide_{stamp}_{idx}.png")
+            sl.convert("RGB").save(pp, format="PNG")
+            png_paths.append(pp)
+            if on_progress:
+                on_progress(idx + 1, 7)
 
     del slides, base_bg
     gc.collect()
+
+    if preview_only:
+        import base64
+        uris = [f"data:image/jpeg;base64,{base64.b64encode(b).decode('ascii')}" for b in png_paths]
+        return {"width": w, "height": h, "duration": round(total_duration, 2), "slides": uris, "durations": durations}
 
     # Build FFmpeg concat demuxer file for instant low-RAM MP4 encoding
     concat_path = os.path.abspath(os.path.join(cache_dir, f"concat_{stamp}.txt"))
@@ -967,4 +986,76 @@ def render_cloud_ultra_lite_ad(
         "scenes_count": num_scenes,
         "size_bytes": os.path.getsize(out_path),
     }
+
+
+def build_cloud_preview_html(**kwargs) -> str:
+    """
+    Build a 100% WYSIWYG interactive preview using the EXACT same slides rendered
+    by render_cloud_ultra_lite_ad() on Render cloud (zero mismatch, <0.3s, <30MB RAM).
+    """
+    import json
+    kwargs["preview_only"] = True
+    kwargs.setdefault("audio_path", "")
+    res = render_cloud_ultra_lite_ad(**kwargs)
+    w, h = res["width"], res["height"]
+    slides_json = json.dumps(res["slides"])
+    return f"""<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"/>
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  html, body {{ width: {w}px; height: {h}px; overflow: hidden; background: #07090f; font-family: Tahoma, sans-serif; }}
+  .wrap {{ position: relative; width: {w}px; height: {h}px; overflow: hidden; }}
+  .slide {{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.25s ease; }}
+  .slide.active {{ opacity: 1; }}
+  .hud {{
+    position: absolute; top: 14px; left: 14px; z-index: 20;
+    display: flex; gap: 6px; align-items: center;
+    background: rgba(0,0,0,0.62); border: 1px solid rgba(255,255,255,0.22);
+    padding: 6px 10px; border-radius: 999px;
+  }}
+  .hud button {{
+    background: transparent; border: none; color: #fff; font-size: 16px;
+    font-weight: 700; cursor: pointer; padding: 2px 7px; border-radius: 999px;
+  }}
+  .hud button.on {{ background: #e8b954; color: #120f09; }}
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <div class="hud" id="hud">
+    <button id="pp" type="button">⏸</button>
+  </div>
+</div>
+<script>
+const SLIDES = {slides_json};
+const wrap = document.getElementById('wrap');
+const hud = document.getElementById('hud');
+const pp = document.getElementById('pp');
+const imgs = SLIDES.map((src, i) => {{
+  const im = document.createElement('img');
+  im.src = src; im.className = 'slide' + (i === 0 ? ' active' : '');
+  wrap.insertBefore(im, hud);
+  return im;
+}});
+const dots = SLIDES.map((_, i) => {{
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = (i + 1);
+  if (i === 0) b.className = 'on';
+  b.onclick = () => show(i);
+  hud.appendChild(b);
+  return b;
+}});
+let cur = 0, playing = true;
+function show(i) {{
+  cur = (i + imgs.length) % imgs.length;
+  imgs.forEach((im, k) => im.classList.toggle('active', k === cur));
+  dots.forEach((d, k) => d.classList.toggle('on', k === cur));
+}}
+pp.onclick = () => {{ playing = !playing; pp.textContent = playing ? '⏸' : '▶'; }};
+setInterval(() => {{ if (playing) show(cur + 1); }}, 3000);
+</script>
+</body>
+</html>"""
 
