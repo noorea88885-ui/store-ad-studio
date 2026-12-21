@@ -2,10 +2,12 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Install Chromium, FFmpeg, Arabic Noto fonts, and runtime deps
+# Install Chromium, FFmpeg, unified Arabic+Latin DejaVu + Noto fonts, and runtime deps
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     chromium \
+    fonts-dejavu-core \
+    fonts-freefont-ttf \
     fonts-noto-core \
     fonts-liberation \
     ca-certificates \
