@@ -213,6 +213,39 @@ def _parse_studio_form(req):
 def api_preview_html():
     try:
         p = _parse_studio_form(request)
+        use_lite_engine = (
+            os.environ.get("RENDER", "").lower() == "true"
+            or os.environ.get("CLOUD_LITE_MODE", "") == "1"
+        )
+        if use_lite_engine:
+            from generators.motion_ad_gen import build_cloud_preview_html
+            html_str = build_cloud_preview_html(
+                output_dir=OUTPUT_DIR,
+                store_name=p["store_name"],
+                headline=p["headline"],
+                sub_headline=p["sub_headline"],
+                pillars=p["pillars"],
+                brands_line=" - ".join(p["brands"][:7]),
+                address=p["address"],
+                contact=" - ".join(p["phones"]),
+                cta=p["cta"],
+                aspect="9:16" if p["aspect"] == "9:16_hd" else p["aspect"],
+                theme_name=p["theme_name"],
+                template_layout=p["template_layout"],
+                bg_pattern=p["bg_pattern"],
+                media_layout=p["media_layout"],
+                img_scale=p["img_scale"],
+                text_scale=p["text_scale"],
+                element_gap=p["element_gap"],
+                caption_margin=p["caption_margin"],
+                showcase_bytes=p["showcase_bytes"],
+                scene_images=p["scene_images"],
+                scene_scripts=p["scene_scripts"],
+                enable_captions=p["enable_captions"],
+                show_watermark=p["show_watermark"],
+                logo_bytes=p["logo_bytes"],
+            )
+            return jsonify({"ok": True, "html": html_str, "aspect": "9:16" if p["aspect"] == "9:16_hd" else p["aspect"], "mode": "cloud_exact"})
         html_str = build_preview_html(
             store_name=p["store_name"], headline=p["headline"], sub_headline=p["sub_headline"],
             badge_text=p["badge_text"], showcase_caption=p["showcase_caption"], pillars_title=p["pillars_title"],
