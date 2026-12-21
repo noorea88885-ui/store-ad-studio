@@ -510,28 +510,70 @@ def render_cloud_ultra_lite_ad(
             for i_b in range(4):
                 x0 = int(w * (0.1 + i_b * 0.26))
                 od.polygon([(x0, 0), (x0 + 70, 0), (x0 - 90, h), (x0 - 190, h)], fill=ac + (14,))
-        # Subtle layout-specific architectural signature
+        # Dramatic, unmistakable architectural structure for each of the 10 layouts
         if template_layout == "sidebar_accent":
-            od.rectangle([0, 0, int(w * 0.045), h], fill=ac + (235,))
-            od.rectangle([int(w * 0.045), 0, int(w * 0.056), h], fill=ac2 + (170,))
+            sb_w = int(w * 0.115)
+            od.rectangle([w - sb_w, 0, w, h], fill=ac + (245,))
+            od.rectangle([w - sb_w - 10, 0, w - sb_w - 4, h], fill=ac2 + (200,))
+            for ky in range(60, h - 60, 72):
+                od.rectangle([w - sb_w + 18, ky, w - 18, ky + 6], fill=theme["accent_text"] + (95,))
         elif template_layout == "diagonal_stripe":
-            od.polygon([(0, 0), (w, 0), (w, int(h * 0.09)), (0, int(h * 0.16))], fill=ac + (58,))
-            od.polygon([(0, int(h * 0.90)), (w, int(h * 0.84)), (w, h), (0, h)], fill=ac + (45,))
+            od.polygon([(0, 0), (w, 0), (w, int(h * 0.14)), (0, int(h * 0.28))], fill=ac + (225,))
+            od.polygon([(0, int(h * 0.29)), (w, int(h * 0.15)), (w, int(h * 0.175)), (0, int(h * 0.315))], fill=ac2 + (210,))
+            od.polygon([(0, int(h * 0.87)), (w, int(h * 0.77)), (w, h), (0, h)], fill=ac + (115,))
         elif template_layout == "flash_sale":
-            od.rectangle([0, 0, w, int(h * 0.022)], fill=ac + (255,))
-            od.rectangle([0, h - int(h * 0.022), w, h], fill=ac2 + (255,))
+            od.rectangle([0, 0, w, int(h * 0.055)], fill=ac + (255,))
+            od.rectangle([0, int(h * 0.055), w, int(h * 0.068)], fill=ac2 + (255,))
+            od.rectangle([0, h - int(h * 0.04), w, h], fill=ac + (255,))
+            # Corner lightning-style promo ribbons
+            od.polygon([(0, int(h * 0.068)), (int(w * 0.34), int(h * 0.068)), (0, int(h * 0.22))], fill=ac + (70,))
+            od.polygon([(w, h - int(h * 0.04)), (int(w * 0.66), h - int(h * 0.04)), (w, int(h * 0.82))], fill=ac2 + (70,))
         elif template_layout == "editorial_grid":
-            od.rounded_rectangle([24, 24, w - 24, h - 24], radius=int(w * 0.08), outline=ac + (115,), width=2)
+            # Classic luxury arch silhouette (tall arched cathedral/magazine frame)
+            m = 34
+            arch_r = (w - m * 2) // 2
+            arch_top = int(h * 0.085)
+            od.arc([m, arch_top, w - m, arch_top + arch_r * 2], 180, 360, fill=ac + (220,), width=4)
+            od.line([(m, arch_top + arch_r), (m, h - 42)], fill=ac + (185,), width=4)
+            od.line([(w - m, arch_top + arch_r), (w - m, h - 42)], fill=ac + (185,), width=4)
+            od.line([(m, h - 42), (w - m, h - 42)], fill=ac + (185,), width=4)
+            # Inner delicate hairline
+            m2 = m + 12
+            ar2 = (w - m2 * 2) // 2
+            od.arc([m2, arch_top + 12, w - m2, arch_top + 12 + ar2 * 2], 180, 360, fill=ac2 + (110,), width=2)
         elif template_layout == "magazine_banner":
-            od.rectangle([0, 0, w, int(h * 0.08)], fill=ac + (245,))
-            od.line([(36, int(h * 0.098)), (w - 36, int(h * 0.098))], fill=ac + (120,), width=2)
+            od.rectangle([0, 0, w, int(h * 0.125)], fill=ac + (250,))
+            od.rectangle([0, int(h * 0.125), w, int(h * 0.132)], fill=ac2 + (255,))
+            od.line([(36, int(h * 0.155)), (w - 36, int(h * 0.155))], fill=ac + (165,), width=2)
+            od.line([(36, h - 28), (w - 36, h - 28)], fill=ac + (145,), width=2)
         elif template_layout == "minimal_frame":
-            od.rectangle([38, 38, w - 38, h - 38], outline=ac + (100,), width=2)
+            # Thick gallery matte frame around the entire canvas
+            bw = int(w * 0.055)
+            frame_col = (255, 255, 255, 235) if not is_light else (20, 24, 34, 225)
+            od.rectangle([0, 0, w, bw], fill=frame_col)
+            od.rectangle([0, h - bw, w, h], fill=frame_col)
+            od.rectangle([0, 0, bw, h], fill=frame_col)
+            od.rectangle([w - bw, 0, w, h], fill=frame_col)
+            od.rectangle([bw + 8, bw + 8, w - bw - 8, h - bw - 8], outline=ac + (180,), width=2)
         elif template_layout == "spotlight_circle":
-            rr = int(min(w, h) * 0.42)
-            od.ellipse([w // 2 - rr, int(h * 0.46) - rr, w // 2 + rr, int(h * 0.46) + rr], fill=ac + (14,), outline=ac + (58,), width=2)
+            cx, cy = w // 2, int(h * 0.45)
+            for idx_r, mult in enumerate([0.46, 0.37, 0.28]):
+                rr = int(min(w, h) * mult)
+                od.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=ac + (14 + idx_r * 10,), outline=ac + (100 + idx_r * 35,), width=3 if idx_r == 2 else 2)
         elif template_layout == "split_hero":
-            od.rectangle([0, int(h * 0.50), w, h], fill=theme["card_bg"][:3] + (145,))
+            split_y = int(h * 0.42)
+            od.rectangle([0, 0, w, split_y], fill=ac + (245,))
+            od.rectangle([0, split_y, w, split_y + 10], fill=ac2 + (255,))
+            od.rectangle([0, split_y + 10, w, h], fill=theme["card_bg"][:3] + (210,))
+        elif template_layout == "glass_stack":
+            # Bold staggered offset backdrop cards creating 3D depth
+            od.rounded_rectangle([int(w * 0.06), int(h * 0.14), int(w * 0.88), int(h * 0.78)], radius=36, fill=ac + (34,), outline=ac + (95,), width=2)
+            od.rounded_rectangle([int(w * 0.12), int(h * 0.18), int(w * 0.94), int(h * 0.82)], radius=36, fill=theme["card_bg"][:3] + (120,), outline=ac2 + (145,), width=3)
+        else:  # corporate_showcase
+            cm, cl = 32, 56
+            for x0, y0, dx, dy in [(cm, cm, 1, 1), (w - cm, cm, -1, 1), (cm, h - cm, 1, -1), (w - cm, h - cm, -1, -1)]:
+                od.line([(x0, y0), (x0 + dx * cl, y0)], fill=ac + (235,), width=5)
+                od.line([(x0, y0), (x0, y0 + dy * cl)], fill=ac + (235,), width=5)
         return Image.alpha_composite(bg, ov)
 
     base_bg = _build_patterned_bg()
@@ -540,19 +582,61 @@ def render_cloud_ultra_lite_ad(
         scene_images[1] = showcase_bytes
 
     # Safe vertical bounds strictly clear of watermark (top) and caption (bottom)
-    safe_top = int(h * 0.09) + (18 if template_layout == "magazine_banner" else 0)
+    safe_top = int(h * (0.14 if template_layout in ("magazine_banner", "diagonal_stripe") else 0.09))
     cap_reserve = (int(f_sm.size * 3.1) + caption_margin) if enable_captions else (caption_margin + 24)
     safe_bot = h - cap_reserve
+
+    # Optical horizontal center shifts cleanly left when right sidebar is present
+    content_cx = int(w * 0.44) if template_layout == "sidebar_accent" else (w // 2)
+    hero_txt_color = (theme["accent_text"] + (255,)) if template_layout in ("split_hero", "diagonal_stripe") else (theme["text"] + (255,))
 
     def _embed_photo(layer: Image.Image, b: bytes, y1: int, y2: int) -> Image.Image:
         y1 = max(safe_top, y1)
         y2 = min(safe_bot, max(y1 + 120, y2))
-        pad_x = int(w * (0.09 if template_layout == "minimal_frame" else 0.06))
-        rad = (y2 - y1) // 2 if template_layout == "spotlight_circle" else (48 if template_layout == "editorial_grid" else 26)
-        out = Image.alpha_composite(layer, _make_card(w, h, pad_x, y1, w - pad_x, y2, theme, radius=min(rad, 64)))
         up = Image.open(io.BytesIO(b)).convert("RGBA")
-        fit = _fit_image_contain(up, max(40, w - pad_x * 2 - 22), max(40, y2 - y1 - 22))
-        out.alpha_composite(fit, ((w - fit.width) // 2, y1 + (y2 - y1 - fit.height) // 2))
+        box_h = y2 - y1
+        if template_layout == "spotlight_circle":
+            diam = min(int(w * 0.78), box_h)
+            cx0 = content_cx - diam // 2
+            cy0 = y1 + (box_h - diam) // 2
+            ring = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            rd = ImageDraw.Draw(ring)
+            rd.ellipse([cx0 - 10, cy0 - 10, cx0 + diam + 10, cy0 + diam + 10], outline=ac + (235,), width=6)
+            out = Image.alpha_composite(layer, ring)
+            # Crop photo into crisp circle
+            sq = _fit_image_contain(up, diam * 2, diam * 2)
+            # Use cover-crop for clean filled circle
+            sw_u, sh_u = up.size
+            sc_u = max(diam / sw_u, diam / sh_u)
+            cov = up.resize((int(sw_u * sc_u), int(sh_u * sc_u)), Image.Resampling.LANCZOS)
+            lx, ty = (cov.width - diam) // 2, (cov.height - diam) // 2
+            cov = cov.crop((lx, ty, lx + diam, ty + diam))
+            mask = Image.new("L", (diam, diam), 0)
+            ImageDraw.Draw(mask).ellipse([0, 0, diam, diam], fill=255)
+            out.paste(cov, (cx0, cy0), mask)
+            return out
+        if template_layout == "glass_stack":
+            pad_x = int(w * 0.08)
+            sh_l = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            ImageDraw.Draw(sh_l).rounded_rectangle([pad_x + 14, y1 + 14, w - pad_x + 14, y2 + 14], radius=30, fill=ac + (75,))
+            out = Image.alpha_composite(layer, sh_l)
+            out = Image.alpha_composite(out, _make_card(w, h, pad_x, y1, w - pad_x, y2, theme, radius=30))
+        elif template_layout == "flash_sale":
+            pad_x = int(w * 0.05)
+            out = Image.alpha_composite(layer, _make_card(w, h, pad_x, y1, w - pad_x, y2, theme, radius=6))
+            od_f = ImageDraw.Draw(out)
+            od_f.rectangle([pad_x, y1, pad_x + 10, y2], fill=ac + (255,))
+            od_f.rectangle([w - pad_x - 10, y1, w - pad_x, y2], fill=ac2 + (255,))
+        else:
+            pad_x = int(w * (0.10 if template_layout == "minimal_frame" else 0.06))
+            right_x = (w - int(w * 0.145)) if template_layout == "sidebar_accent" else (w - pad_x)
+            rad = 64 if template_layout == "editorial_grid" else (4 if template_layout == "minimal_frame" else 26)
+            out = Image.alpha_composite(layer, _make_card(w, h, pad_x, y1, right_x, y2, theme, radius=rad))
+            fit = _fit_image_contain(up, max(40, right_x - pad_x - 22), max(40, box_h - 22))
+            out.alpha_composite(fit, (pad_x + (right_x - pad_x - fit.width) // 2, y1 + (box_h - fit.height) // 2))
+            return out
+        fit = _fit_image_contain(up, max(40, w - pad_x * 2 - 26), max(40, box_h - 22))
+        out.alpha_composite(fit, ((w - fit.width) // 2, y1 + (box_h - fit.height) // 2))
         return out
 
     def _compute_image_zone(has_top_hdr: bool = True, has_bot_txt: bool = True) -> tuple[int, int]:
@@ -578,15 +662,15 @@ def render_cloud_ultra_lite_ad(
         for ln in lines:
             if yy + font_obj.size > safe_bot:
                 break
-            draw_obj.text((w // 2, yy), ln, font=font_obj, fill=color_rgba, anchor="ma")
+            draw_obj.text((content_cx, yy), ln, font=font_obj, fill=color_rgba, anchor="ma")
             yy += int(font_obj.size * line_mult)
         return yy
 
-    # Build 5 crisp slide images respecting media_layout & safe zones
+    # Build 5 crisp slide images respecting template_layout, media_layout & safe zones
     slides = []
     st_txt = shape_ar(store_name.strip() or "متجرنا")
 
-    # Slide 0: Hero Intro
+    # Slide 0: Hero Intro (with distinct geometry per layout archetype!)
     s0 = base_bg.copy()
     d0 = ImageDraw.Draw(s0)
     sb = d0.textbbox((0, 0), st_txt, font=f_lg)
@@ -594,8 +678,10 @@ def render_cloud_ultra_lite_ad(
     if 0 in scene_images and media_layout != "minimal_text":
         y1, y2 = _compute_image_zone(has_top_hdr=True, has_bot_txt=True)
         pill_y = safe_top + 6
-        d0.rounded_rectangle([w // 2 - sw // 2 - 32, pill_y, w // 2 + sw // 2 + 32, pill_y + sh + 20], radius=24, fill=ac + (255,))
-        d0.text((w // 2, pill_y + 10 + sh // 2), st_txt, font=f_lg, fill=theme["accent_text"] + (255,), anchor="mm")
+        pill_fill = (theme["accent_text"] + (255,)) if template_layout == "split_hero" else (ac + (255,))
+        pill_txt = (ac + (255,)) if template_layout == "split_hero" else (theme["accent_text"] + (255,))
+        d0.rounded_rectangle([content_cx - sw // 2 - 32, pill_y, content_cx + sw // 2 + 32, pill_y + sh + 20], radius=6 if template_layout == "flash_sale" else 24, fill=pill_fill)
+        d0.text((content_cx, pill_y + 10 + sh // 2), st_txt, font=f_lg, fill=pill_txt, anchor="mm")
         if media_layout == "text_top":
             _draw_centered_lines(d0, wrap_ar(headline, 24)[:2], pill_y + sh + 20 + element_gap, f_lg, theme["text"] + (255,))
             s0 = _embed_photo(s0, scene_images[0], y1, y2)
@@ -604,20 +690,77 @@ def render_cloud_ultra_lite_ad(
             d0 = ImageDraw.Draw(s0)
             _draw_centered_lines(d0, wrap_ar(headline, 24)[:2], y2 + element_gap, f_lg, theme["text"] + (255,))
     else:
-        py = safe_top + int(h * 0.14)
-        if logo_img is not None:
-            lf = _fit_image_contain(logo_img, int(w * 0.28), int(h * 0.13))
-            s0.alpha_composite(lf, ((w - lf.width) // 2, py))
+        if template_layout == "split_hero":
+            # Solid top band with inverted high-contrast store name + headline
+            py = int(h * 0.11)
+            d0.rounded_rectangle([w // 2 - sw // 2 - 30, py, w // 2 + sw // 2 + 30, py + sh + 20], radius=24, fill=theme["accent_text"] + (255,))
+            d0.text((w // 2, py + 10 + sh // 2), st_txt, font=f_lg, fill=ac + (255,), anchor="mm")
+            _draw_centered_lines(d0, wrap_ar(headline, 22)[:2], py + sh + 46, f_xl, theme["accent_text"] + (255,))
+            # Bottom contrast block holds sub-headline & logo/tagline
+            by_s = int(h * 0.50)
+            if logo_img is not None:
+                lf = _fit_image_contain(logo_img, int(w * 0.28), int(h * 0.12))
+                s0.alpha_composite(lf, ((w - lf.width) // 2, by_s))
+                d0 = ImageDraw.Draw(s0)
+                by_s += lf.height + 24
+            _draw_centered_lines(d0, wrap_ar(sub_headline, 28)[:3], by_s, f_lg, theme["text"] + (255,))
+        elif template_layout == "magazine_banner":
+            # Inverted store title directly inside the top masthead bar
+            d0.text((w // 2, int(h * 0.062)), st_txt, font=f_xl, fill=theme["accent_text"] + (255,), anchor="mm")
+            yy = int(h * 0.22)
+            if logo_img is not None:
+                lf = _fit_image_contain(logo_img, int(w * 0.30), int(h * 0.13))
+                s0.alpha_composite(lf, ((w - lf.width) // 2, yy))
+                d0 = ImageDraw.Draw(s0)
+                yy += lf.height + element_gap
+            yy = _draw_centered_lines(d0, wrap_ar(headline, 20)[:3], yy, f_xl, theme["text"] + (255,))
+            yy += 16
+            d0.rectangle([w // 2 - 70, yy, w // 2 + 70, yy + 6], fill=ac + (255,))
+            yy += 28
+            _draw_centered_lines(d0, wrap_ar(sub_headline, 28)[:2], yy, f_md, ac + (255,))
+        elif template_layout == "minimal_frame":
+            # Right-aligned clean editorial typography inside thick gallery mat
+            rx = w - int(w * 0.12)
+            yy = safe_top + int(h * 0.12)
+            d0.text((rx, yy), st_txt, font=f_lg, fill=ac + (255,), anchor="ra")
+            yy += int(f_lg.size * 1.9)
+            d0.rectangle([rx - 120, yy, rx, yy + 6], fill=ac + (255,))
+            yy += 28
+            for ln in wrap_ar(headline, 20)[:3]:
+                d0.text((rx, yy), ln, font=f_xl, fill=theme["text"] + (255,), anchor="ra")
+                yy += int(f_xl.size * 1.44)
+            yy += 22
+            for ln in wrap_ar(sub_headline, 28)[:2]:
+                d0.text((rx, yy), ln, font=f_md, fill=theme["muted"] + (255,), anchor="ra")
+                yy += int(f_md.size * 1.45)
+        elif template_layout == "flash_sale":
+            # Bold promo poster banner with sharp rectangular block + accent bars
+            yy = int(h * 0.21)
+            d0.rectangle([int(w * 0.08), yy, int(w * 0.92), yy + sh + 34], fill=ac + (255,))
+            d0.text((w // 2, yy + (sh + 34) // 2), st_txt, font=f_xl, fill=theme["accent_text"] + (255,), anchor="mm")
+            yy += sh + 68
+            s0 = Image.alpha_composite(s0, _make_card(w, h, int(w * 0.08), yy, int(w * 0.92), yy + int(h * 0.30), theme, radius=8))
             d0 = ImageDraw.Draw(s0)
-            py += lf.height + element_gap
-        d0.rounded_rectangle([w // 2 - sw // 2 - 34, py, w // 2 + sw // 2 + 34, py + sh + 24], radius=26, fill=ac + (255,))
-        d0.text((w // 2, py + 12 + sh // 2), st_txt, font=f_lg, fill=theme["accent_text"] + (255,), anchor="mm")
-        yy = py + sh + 24 + element_gap * 2
-        yy = _draw_centered_lines(d0, wrap_ar(headline, 22)[:3], yy, f_xl, theme["text"] + (255,))
-        yy += element_gap // 2
-        d0.line([(int(w * 0.24), yy), (int(w * 0.76), yy)], fill=ac + (225,), width=4)
-        yy += element_gap
-        _draw_centered_lines(d0, wrap_ar(sub_headline, 30)[:2], yy, f_md, ac + (255,))
+            d0.rectangle([int(w * 0.08), yy, int(w * 0.08) + 12, yy + int(h * 0.30)], fill=ac + (255,))
+            hy = yy + 38
+            hy = _draw_centered_lines(d0, wrap_ar(headline, 20)[:3], hy, f_xl, theme["text"] + (255,))
+            _draw_centered_lines(d0, wrap_ar(sub_headline, 28)[:2], yy + int(h * 0.33), f_md, ac2 + (255,))
+        else:
+            py = safe_top + int(h * 0.14)
+            if logo_img is not None:
+                lf = _fit_image_contain(logo_img, int(w * 0.28), int(h * 0.13))
+                s0.alpha_composite(lf, (content_cx - lf.width // 2, py))
+                d0 = ImageDraw.Draw(s0)
+                py += lf.height + element_gap
+            rad_p = 6 if template_layout == "diagonal_stripe" else 26
+            d0.rounded_rectangle([content_cx - sw // 2 - 34, py, content_cx + sw // 2 + 34, py + sh + 24], radius=rad_p, fill=ac + (255,))
+            d0.text((content_cx, py + 12 + sh // 2), st_txt, font=f_lg, fill=theme["accent_text"] + (255,), anchor="mm")
+            yy = py + sh + 24 + element_gap * 2
+            yy = _draw_centered_lines(d0, wrap_ar(headline, 22)[:3], yy, f_xl, theme["text"] + (255,))
+            yy += element_gap // 2
+            d0.line([(content_cx - int(w * 0.24), yy), (content_cx + int(w * 0.24), yy)], fill=ac + (225,), width=4)
+            yy += element_gap
+            _draw_centered_lines(d0, wrap_ar(sub_headline, 30)[:2], yy, f_md, ac + (255,))
     slides.append(s0)
 
     # Slide 1: Showcase
@@ -749,9 +892,10 @@ def render_cloud_ultra_lite_ad(
         if show_watermark:
             wb = fd.textbbox((0, 0), st_txt, font=f_sm)
             ww, wh = wb[2] - wb[0], wb[3] - wb[1]
+            wm_right = (w - int(w * 0.14)) if template_layout == "sidebar_accent" else (w - 24)
             wm_bg = (255, 255, 255, 200) if is_light else (10, 12, 18, 180)
-            fd.rounded_rectangle([w - ww - 54, 26, w - 24, 26 + wh + 18], radius=20, fill=wm_bg, outline=ac + (135,), width=1)
-            fd.text((w - 39 - ww // 2, 26 + (wh + 18) // 2), st_txt, font=f_sm, fill=theme["text"] + (255,), anchor="mm")
+            fd.rounded_rectangle([wm_right - ww - 30, 26, wm_right, 26 + wh + 18], radius=20, fill=wm_bg, outline=ac + (135,), width=1)
+            fd.text((wm_right - 15 - ww // 2, 26 + (wh + 18) // 2), st_txt, font=f_sm, fill=theme["text"] + (255,), anchor="mm")
         if enable_captions and scene_scripts and idx < len(scene_scripts):
             cap_raw = scene_scripts[idx].strip()
             if cap_raw:

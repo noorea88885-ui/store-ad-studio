@@ -12,19 +12,19 @@ FONT_BOLD_CANDIDATES = [
     r"C:\Windows\Fonts\tahomabd.ttf",
     r"C:\Windows\Fonts\arialbd.ttf",
     r"C:\Windows\Fonts\segoeuib.ttf",
-    "/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf",
-    "/usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf",
+    "/usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf",
 ]
 FONT_REG_CANDIDATES = [
     r"C:\Windows\Fonts\tahoma.ttf",
     r"C:\Windows\Fonts\arial.ttf",
     r"C:\Windows\Fonts\segoeui.ttf",
-    "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
-    "/usr/share/fonts/truetype/noto/NotoKufiArabic-Regular.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoKufiArabic-Regular.ttf",
 ]
 
 THEMES = {
@@ -135,10 +135,21 @@ def _pick_font(candidates: list[str], size: int) -> ImageFont.FreeTypeFont:
 
 
 def shape_ar(text: str) -> str:
-    """Reshape and apply BiDi to a single line of Arabic/mixed text (skip if Pillow has native libraqm)."""
+    """Clean unsupported emojis/symbols, then reshape/BiDi Arabic (skip if Pillow has native libraqm)."""
+    import re
     if not text:
         return ""
-    text = text.replace("•", " - ").replace("|", " - ")
+    replacements = {
+        "•": " - ", "·": " - ", "|": " - ",
+        "—": "-", "–": "-", "…": "...",
+        "«": '"', "»": '"', "“": '"', "”": '"',
+        "‘": "'", "’": "'", "×": "x", "٬": ",",
+    }
+    for src, dst in replacements.items():
+        text = text.replace(src, dst)
+    # Remove emoji / variation selectors that render as empty tofu boxes in Pillow TTF fonts
+    text = re.sub(r"[\U00010000-\U0010FFFF\u2600-\u27BF\uFE00-\uFE0F\u200D]", "", text)
+    text = re.sub(r"\s{2,}", " ", text).strip()
     try:
         from PIL import features
         if features.check("raqm"):
