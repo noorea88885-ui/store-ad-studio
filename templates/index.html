@@ -72,24 +72,47 @@
       <!-- 1. Theme & Format -->
       <div class="section-block">
         <div class="preview-header" style="margin-bottom:10px; gap:8px; flex-wrap:wrap;">
-          <h2 style="margin-bottom:0;">1. استوديو التصاميم <span class="gold-tag" id="designCountTag">1,600 نموذج</span></h2>
-          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-            <span style="font-size:0.78rem; color:var(--muted);">رقم النموذج:</span>
-            <input id="designIdInput" type="number" min="1" max="1600" value="1" style="width:74px; padding:5px 8px; text-align:center;" />
-            <button id="btnApplyDesignId" type="button" class="btn btn-outline btn-sm">تطبيق</button>
-            <button id="btnRandomDesign" type="button" class="btn btn-primary btn-sm">🎲 تصميم عشوائي</button>
+          <h2 style="margin-bottom:0;">1. النماذج السينمائية المتحركة <span class="gold-tag">20 نموذجاً مختلفاً</span></h2>
+          <button id="btnRandomModel" type="button" class="btn btn-primary btn-sm">🎲 نموذج عشوائي</button>
+        </div>
+        <div id="modelMoodTabs" class="chip-row">
+          <button type="button" class="chip-btn active" data-mood="all">الكل (20)</button>
+          <button type="button" class="chip-btn" data-mood="فاخر">فاخر</button>
+          <button type="button" class="chip-btn" data-mood="حركي">حركي</button>
+          <button type="button" class="chip-btn" data-mood="عروض">عروض</button>
+          <button type="button" class="chip-btn" data-mood="تقني">تقني</button>
+          <button type="button" class="chip-btn" data-mood="رسمي">رسمي</button>
+          <button type="button" class="chip-btn" data-mood="أبيض">أبيض</button>
+          <button type="button" class="chip-btn" data-mood="3D">3D</button>
+          <button type="button" class="chip-btn" data-mood="بث مباشر">بث مباشر</button>
+        </div>
+        <div id="cinematicModelsGrid" class="models-grid"></div>
+        <p style="font-size:0.74rem; color:var(--muted); margin-top:8px;">
+          💡 اضغط <strong>👁️ معاينة فورية</strong> لتشغيل النموذج المختار حيّاً بـ 60fps ببيانات متجرك. على الحاسوب يُصدَّر MP4 بكامل الحركات الـ SVG و3D؛ وعلى Render المجاني يُصدَّر بنسخة خفيفة بألوان وهوية النموذج (ضمن حد 512MB RAM).
+        </p>
+
+        <details class="adv-details" style="margin-top:12px;">
+          <summary>🎨 تخصيص متقدم للألوان والزخارف (1,600 تركيبة إضافية)</summary>
+          <div class="preview-header" style="margin:10px 0 8px; gap:8px; flex-wrap:wrap;">
+            <span class="gold-tag" id="designCountTag">1,600 نموذج</span>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <span style="font-size:0.78rem; color:var(--muted);">رقم النموذج:</span>
+              <input id="designIdInput" type="number" min="1" max="1600" value="1" style="width:74px; padding:5px 8px; text-align:center;" />
+              <button id="btnApplyDesignId" type="button" class="btn btn-outline btn-sm">تطبيق</button>
+              <button id="btnRandomDesign" type="button" class="btn btn-outline btn-sm">🎲 عشوائي</button>
+            </div>
           </div>
-        </div>
-        <div id="designCategoryTabs" class="chip-row">
-          <button type="button" class="chip-btn active" data-cat="all">الكل (20)</button>
-          <button type="button" class="chip-btn" data-cat="luxury">فاخر</button>
-          <button type="button" class="chip-btn" data-cat="promo">عروض</button>
-          <button type="button" class="chip-btn" data-cat="tech">تقني</button>
-          <button type="button" class="chip-btn" data-cat="corporate">شركات وقانون</button>
-          <button type="button" class="chip-btn" data-cat="lifestyle">مطاعم وأزياء</button>
-          <button type="button" class="chip-btn" data-cat="light">فاتح مينيمال</button>
-        </div>
-        <div id="themeSwatches" class="theme-grid theme-grid-scroll"></div>
+          <div id="designCategoryTabs" class="chip-row">
+            <button type="button" class="chip-btn active" data-cat="all">الكل (20)</button>
+            <button type="button" class="chip-btn" data-cat="luxury">فاخر</button>
+            <button type="button" class="chip-btn" data-cat="promo">عروض</button>
+            <button type="button" class="chip-btn" data-cat="tech">تقني</button>
+            <button type="button" class="chip-btn" data-cat="corporate">شركات وقانون</button>
+            <button type="button" class="chip-btn" data-cat="lifestyle">مطاعم وأزياء</button>
+            <button type="button" class="chip-btn" data-cat="light">فاتح مينيمال</button>
+          </div>
+          <div id="themeSwatches" class="theme-grid theme-grid-scroll"></div>
+        </details>
         <div class="form-grid" style="margin-top:14px;">
           <div class="field">
             <label for="templateLayout">هيكل التصميم (10 أنماط مختلفة)</label>
