@@ -8,24 +8,47 @@ import requests
 from bidi.algorithm import get_display
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-FONT_BOLD_CANDIDATES = [
-    r"C:\Windows\Fonts\tahomabd.ttf",
-    r"C:\Windows\Fonts\arialbd.ttf",
-    r"C:\Windows\Fonts\segoeuib.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
-    "/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf",
-    "/usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf",
-]
-FONT_REG_CANDIDATES = [
-    r"C:\Windows\Fonts\tahoma.ttf",
-    r"C:\Windows\Fonts\arial.ttf",
-    r"C:\Windows\Fonts\segoeui.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
-    "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
-    "/usr/share/fonts/truetype/noto/NotoKufiArabic-Regular.ttf",
-]
+def _has_raqm() -> bool:
+    try:
+        from PIL import features
+        return bool(features.check("raqm"))
+    except Exception:
+        return False
+
+
+_FONTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fonts")
+
+# Bundled Google Cairo TTFs work flawlessly with HarfBuzz/libraqm (Render Linux Docker).
+# On Windows without libraqm, arabic_reshaper emits legacy Presentation Forms absent in Cairo,
+# so we use Tahoma/DejaVu which carry full Presentation Forms-B glyphs.
+if _has_raqm():
+    FONT_BOLD_CANDIDATES = [
+        os.path.join(_FONTS_DIR, "Cairo-900.ttf"),
+        os.path.join(_FONTS_DIR, "Cairo-700.ttf"),
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf",
+    ]
+    FONT_REG_CANDIDATES = [
+        os.path.join(_FONTS_DIR, "Cairo-400.ttf"),
+        os.path.join(_FONTS_DIR, "Cairo-700.ttf"),
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+    ]
+else:
+    FONT_BOLD_CANDIDATES = [
+        r"C:\Windows\Fonts\tahomabd.ttf",
+        r"C:\Windows\Fonts\arialbd.ttf",
+        r"C:\Windows\Fonts\segoeuib.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
+    ]
+    FONT_REG_CANDIDATES = [
+        r"C:\Windows\Fonts\tahoma.ttf",
+        r"C:\Windows\Fonts\arial.ttf",
+        r"C:\Windows\Fonts\segoeui.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+    ]
 
 THEMES = {
     "luxury_gold": {

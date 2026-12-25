@@ -836,7 +836,6 @@ def _build_ad_html(payload: dict) -> str:
     background: linear-gradient(90deg, var(--accent), var(--accent2));
     opacity: 0.92; z-index: 2; pointer-events: none;
   }}
-  .scene .headline, .scene h1 {{ font-size: calc(1em * var(--txt-scale)); }}
   .media-frame {{ transform: scale(var(--img-scale)); transform-origin: center center; }}
   .scene-inner {{ gap: calc(var(--el-gap) * var(--s)); }}
   .media-text_top .showcase-wrap, .media-text_top .media-frame {{ order: 2; }}
