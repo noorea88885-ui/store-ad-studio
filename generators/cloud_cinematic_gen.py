@@ -557,7 +557,8 @@ def _build_scene_slides(
     if address.strip():
         cy4 = _draw_lines_shadow(s4, wrap_ar(address.strip(), 28)[:2], cy4 + element_gap // 2, f_md, theme["text"] + (255,))
     if contact.strip():
-        cy4 = _draw_lines_shadow(s4, wrap_ar(contact.strip(), 30)[:2], cy4 + element_gap // 2, f_lg, ac2 + (255,))
+        phone_lines = [shape_ar(p.strip()) for p in contact.replace(" - ", "\n").replace("،", "\n").splitlines() if p.strip()][:3]
+        cy4 = _draw_lines_shadow(s4, phone_lines, cy4 + element_gap // 2, f_lg, ac2 + (255,), lm=1.35)
     cta_y = min(safe_bot - int(f_lg.size * 1.6), max(cy4 + element_gap + 54, int(h * 0.72)))
     cta_s = shape_ar(cta.strip() or "اطلب الآن")
     # Concentric pulsing halo rings behind CTA button
@@ -581,21 +582,21 @@ def _build_scene_slides(
         if show_watermark:
             wb = fd.textbbox((0, 0), st_txt, font=f_sm)
             ww, wh = wb[2] - wb[0], wb[3] - wb[1]
-            wm_right = (w - int(w * 0.14)) if template_layout == "sidebar_accent" else (w - 24)
+            wm_right = (w - int(w * 0.15)) if template_layout == "sidebar_accent" else (w - 40)
             wm_bg = (255, 255, 255, 215) if is_light else (8, 10, 16, 190)
-            fd.rounded_rectangle([wm_right - ww - 30, 24, wm_right, 24 + wh + 18], radius=20, fill=wm_bg, outline=ac + (150,), width=1)
-            fd.text((wm_right - 15 - ww // 2, 24 + (wh + 18) // 2), st_txt, font=f_sm, fill=theme["text"] + (255,), anchor="mm")
+            fd.rounded_rectangle([wm_right - ww - 30, 38, wm_right, 38 + wh + 18], radius=20, fill=wm_bg, outline=ac + (150,), width=1)
+            fd.text((wm_right - 15 - ww // 2, 38 + (wh + 18) // 2), st_txt, font=f_sm, fill=theme["text"] + (255,), anchor="mm")
         if enable_captions and scene_scripts and idx < len(scene_scripts):
             cap_raw = (scene_scripts[idx] or "").strip()
             if cap_raw:
                 cap_lines = wrap_ar(cap_raw, 34)[:2]
                 box_h = len(cap_lines) * int(f_sm.size * 1.48) + 24
-                by2 = h - caption_margin
+                by2 = h - max(caption_margin, 58)
                 by1 = by2 - box_h
                 cap_bg = (16, 18, 26, 224) if is_light else (6, 8, 14, 218)
-                fd.rounded_rectangle([28, by1, w - 28, by2], radius=16, fill=cap_bg, outline=ac + (145,), width=2)
+                fd.rounded_rectangle([40, by1, w - 40, by2], radius=16, fill=cap_bg, outline=ac + (145,), width=2)
                 # Sleek accent bar on right edge of caption pill
-                fd.rounded_rectangle([w - 38, by1 + 10, w - 32, by2 - 10], radius=3, fill=ac + (255,))
+                fd.rounded_rectangle([w - 50, by1 + 10, w - 44, by2 - 10], radius=3, fill=ac + (255,))
                 cy_cap = by1 + 12
                 for cl in cap_lines:
                     fd.text((w // 2, cy_cap), cl, font=f_sm, fill=(255, 255, 255, 255), anchor="ma")
@@ -605,9 +606,9 @@ def _build_scene_slides(
 
 def _encode_ken_burns_clip(ff: str, png_path: str, out_mp4: str, w: int, h: int, dur: float, mode: int, fps: int = 12) -> None:
     """Ultra-low-RAM (<40MB) smooth moving clip using crop-pan + fade-in/out (zero zoompan leak!)."""
-    # Slightly oversized canvas (~8% headroom) enables silky camera drift using minimal C memory
-    ow = (w + int(w * 0.08)) & ~1
-    oh = (h + int(h * 0.08)) & ~1
+    # Subtle refined 3% overscan keeps all borders, watermarks, phone digits & captions safely inside frame!
+    ow = (w + int(w * 0.03)) & ~1
+    oh = (h + int(h * 0.03)) & ~1
     dx = ow - w
     dy = oh - h
     d_safe = max(0.8, dur)
