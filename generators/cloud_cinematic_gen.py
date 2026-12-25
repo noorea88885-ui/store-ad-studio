@@ -603,42 +603,44 @@ def _build_scene_slides(
     return slides, w, h, theme
 
 
-def _encode_ken_burns_clip(ff: str, png_path: str, out_mp4: str, w: int, h: int, dur: float, mode: int, fps: int = 24) -> None:
-    """Encode a single smooth Ken Burns moving scene clip using tiny RAM (<45MB)."""
-    frames = max(12, int(round(dur * fps)))
-    # Alternating cinematic camera motions across the 5 scenes
-    if mode == 0:  # Slow confident push-in
-        z_expr = f"1+0.08*(on/{frames})"
-        x_expr = "iw/2-(iw/zoom/2)"
-        y_expr = "ih/2-(ih/zoom/2)"
-    elif mode == 1:  # Subtle hero zoom-out reveal
-        z_expr = f"1.09-0.08*(on/{frames})"
-        x_expr = "iw/2-(iw/zoom/2)"
-        y_expr = "ih/2-(ih/zoom/2)"
-    elif mode == 2:  # Gentle vertical drift + push-in
-        z_expr = f"1.04+0.05*(on/{frames})"
-        x_expr = "iw/2-(iw/zoom/2)"
-        y_expr = f"ih/2-(ih/zoom/2)-14+28*(on/{frames})"
-    elif mode == 3:  # Smooth horizontal pan + subtle zoom
-        z_expr = "1.08"
-        x_expr = f"iw/2-(iw/zoom/2)-18+36*(on/{frames})"
-        y_expr = "ih/2-(ih/zoom/2)"
-    else:  # Closing energetic push-in onto CTA
-        z_expr = f"1+0.10*(on/{frames})"
-        x_expr = "iw/2-(iw/zoom/2)"
-        y_expr = f"ih/2-(ih/zoom/2)+10*(on/{frames})"
+def _encode_ken_burns_clip(ff: str, png_path: str, out_mp4: str, w: int, h: int, dur: float, mode: int, fps: int = 12) -> None:
+    """Ultra-low-RAM (<40MB) smooth moving clip using crop-pan + fade-in/out (zero zoompan leak!)."""
+    # Slightly oversized canvas (~8% headroom) enables silky camera drift using minimal C memory
+    ow = (w + int(w * 0.08)) & ~1
+    oh = (h + int(h * 0.08)) & ~1
+    dx = ow - w
+    dy = oh - h
+    d_safe = max(0.8, dur)
+    fade_d = min(0.38, d_safe * 0.22)
+    fade_out_st = max(0.2, d_safe - fade_d)
+
+    if mode == 0:  # Smooth downward + inward drift
+        x_e, y_e = f"{dx // 2}", f"{dy}*t/{d_safe:.3f}"
+    elif mode == 1:  # Smooth right-to-left pan (matches Arabic RTL energy!)
+        x_e, y_e = f"{dx}*(1-t/{d_safe:.3f})", f"{dy // 2}"
+    elif mode == 2:  # Smooth upward drift
+        x_e, y_e = f"{dx // 2}", f"{dy}*(1-t/{d_safe:.3f})"
+    elif mode == 3:  # Smooth left-to-right pan
+        x_e, y_e = f"{dx}*t/{d_safe:.3f}", f"{dy // 2}"
+    else:  # Closing diagonal settle onto CTA
+        x_e, y_e = f"{dx // 2}*t/{d_safe:.3f}", f"{dy // 2}*(1-t/{d_safe:.3f})"
 
     vf = (
-        f"scale={w * 2}:{h * 2},"
-        f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':d={frames}:s={w}x{h}:fps={fps},"
+        f"scale={ow}:{oh}:flags=fast_bilinear,"
+        f"crop={w}:{h}:x='{x_e}':y='{y_e}',"
+        f"fade=t=in:st=0:d={fade_d:.2f},"
+        f"fade=t=out:st={fade_out_st:.2f}:d={fade_d:.2f},"
         f"format=yuv420p"
     )
     cmd = [
-        ff, "-y", "-i", png_path,
+        ff, "-y",
+        "-loop", "1", "-framerate", str(fps), "-i", png_path,
         "-vf", vf,
-        "-t", f"{dur:.3f}",
+        "-t", f"{d_safe:.3f}",
         "-c:v", "libx264", "-threads", "1",
-        "-preset", "ultrafast", "-crf", "22",
+        "-preset", "ultrafast",
+        "-x264-params", "rc-lookahead=0:refs=1:bframes=0:sync-lookahead=0",
+        "-crf", "24",
         "-an", out_mp4,
     ]
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -688,67 +690,51 @@ def render_cloud_cinematic_ad(
     audio_info = MP3(audio_path)
     total_duration = max(8.0, float(audio_info.info.length))
     num_scenes = 5
-    trans_d = 0.45
     if scene_durations and len(scene_durations) == num_scenes:
         s_sum = sum(scene_durations) or total_duration
-        base_durs = [max(1.4, d * (total_duration / s_sum)) for d in scene_durations]
+        base_durs = [max(1.2, d * (total_duration / s_sum)) for d in scene_durations]
     else:
         base_durs = [total_duration / num_scenes] * num_scenes
-
-    # Add overlap allowance to clips 0..3 so final xfade timeline matches total_duration exactly!
-    clip_durs = [d + (trans_d if i < num_scenes - 1 else 0.0) for i, d in enumerate(base_durs)]
 
     stamp = int(time.time() * 1000)
     ff = imageio_ffmpeg.get_ffmpeg_exe()
     png_paths, clip_paths = [], []
+    concat_path = os.path.abspath(os.path.join(cache_dir, f"cin_concat_{stamp}.txt"))
 
     try:
+        # Bake running progress bar directly onto each crisp slide (0 extra Pass-2 decode!)
+        elapsed = 0.0
         for idx, sl in enumerate(slides):
+            elapsed += base_durs[idx]
+            prog_w = int(w * min(1.0, elapsed / max(total_duration, 0.1)))
+            ImageDraw.Draw(sl).rectangle([0, h - 7, prog_w, h], fill=theme["accent"] + (255,))
             pp = os.path.abspath(os.path.join(cache_dir, f"cin_{stamp}_{idx}.png"))
             sl.convert("RGB").save(pp, format="PNG")
             png_paths.append(pp)
         del slides
         gc.collect()
 
-        # Pass 1: encode each moving Ken Burns clip sequentially (tiny RAM!)
+        # Pass 1: encode each smooth pan+fade moving clip sequentially (<40MB RAM!)
         for idx, pp in enumerate(png_paths):
             cp = os.path.abspath(os.path.join(cache_dir, f"clip_{stamp}_{idx}.mp4"))
-            _encode_ken_burns_clip(ff, pp, cp, w, h, clip_durs[idx], mode=idx, fps=20)
+            _encode_ken_burns_clip(ff, pp, cp, w, h, base_durs[idx], mode=idx, fps=12)
             clip_paths.append(cp)
             if on_progress:
                 on_progress(idx + 1, 7)
 
-        # Pass 2: stitch clips with REAL broadcast xfade transitions + animated progress bar + audio
-        inputs = []
-        for cp in clip_paths:
-            inputs += ["-i", cp]
-        inputs += ["-i", audio_path]
-
-        filters = []
-        last_v = "[0:v]"
-        offset = 0.0
-        for i in range(1, num_scenes):
-            offset += base_durs[i - 1]
-            tr = TRANSITION_SETS[(i - 1) % len(TRANSITION_SETS)]
-            out_v = f"[v{i}]"
-            filters.append(f"{last_v}[{i}:v]xfade=transition={tr}:duration={trans_d:.2f}:offset={offset:.3f}{out_v}")
-            last_v = out_v
-
-        ac_hex = "%02x%02x%02x" % theme["accent"]
-        # Animated live bottom progress bar running smoothly across the whole video
-        filters.append(f"{last_v}drawbox=x=0:y=ih-7:w='iw*t/{total_duration:.2f}':h=7:color=0x{ac_hex}@1.0:t=fill,format=yuv420p[vout]")
+        # Pass 2: ZERO-REENCODE instant stream-copy concat + audio mux (~10MB RAM, <0.3s!)
+        with open(concat_path, "w", encoding="utf-8") as cf:
+            for cp in clip_paths:
+                cf.write(f"file '{os.path.abspath(cp).replace(chr(92), '/')}'\n")
 
         filename = f"studio_cin_{stamp}.mp4"
         out_path = os.path.join(output_dir, filename)
         cmd = [
             ff, "-y",
-            *inputs,
-            "-filter_complex", ";".join(filters),
-            "-map", "[vout]",
-            "-map", f"{num_scenes}:a",
-            "-c:v", "libx264", "-threads", "1",
-            "-preset", "veryfast", "-crf", "22",
-            "-c:a", "aac", "-b:a", "160k",
+            "-f", "concat", "-safe", "0", "-i", concat_path,
+            "-i", audio_path,
+            "-c:v", "copy",
+            "-c:a", "aac", "-b:a", "128k",
             "-shortest", "-movflags", "+faststart",
             out_path,
         ]
@@ -766,7 +752,7 @@ def render_cloud_cinematic_ad(
             "size_bytes": os.path.getsize(out_path),
         }
     finally:
-        for tmp in png_paths + clip_paths:
+        for tmp in png_paths + clip_paths + [concat_path]:
             try:
                 os.remove(tmp)
             except OSError:
