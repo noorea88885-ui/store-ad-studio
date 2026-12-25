@@ -195,6 +195,7 @@ def _parse_studio_form(req):
         "gemini_api_key": gemini_key,
         "aspect": req.form.get("aspect", "9:16"), "theme_name": req.form.get("theme", "luxury_noir_gold"),
         "template_layout": req.form.get("template_layout", "corporate_showcase"),
+        "cinematic_model": req.form.get("cinematic_model", "noir_spotlight").strip(),
         "bg_pattern": req.form.get("bg_pattern", "grid"),
         "media_layout": req.form.get("media_layout", "auto"),
         "img_scale": _float("img_scale", 1.0, 0.60, 1.20),
@@ -213,6 +214,25 @@ def _parse_studio_form(req):
 def api_preview_html():
     try:
         p = _parse_studio_form(request)
+        cin_model = p.get("cinematic_model", "").strip()
+        if cin_model:
+            from generators.cinematic_models import build_model_html, MODEL_BY_ID
+            from generators.html_video_gen import VIDEO_DIMENSIONS, _bytes_to_data_uri
+            if cin_model in MODEL_BY_ID:
+                w, h = VIDEO_DIMENSIONS.get(p["aspect"], (720, 1280))
+                s_uris = {str(k): _bytes_to_data_uri(b, max_dim=800) for k, b in (p["scene_images"] or {}).items() if b}
+                html_str = build_model_html(
+                    model_id=cin_model, width=w, height=h,
+                    store_name=p["store_name"], headline=p["headline"], sub_headline=p["sub_headline"],
+                    badge_text=p["badge_text"], pillars=p["pillars"], brands=p["brands"],
+                    address=p["address"], phones=p["phones"], cta=p["cta"],
+                    scene_scripts=p["scene_scripts"],
+                    logo_uri=_bytes_to_data_uri(p["logo_bytes"], max_dim=360),
+                    showcase_uri=_bytes_to_data_uri(p["showcase_bytes"], max_dim=800),
+                    scene_uris=s_uris, enable_captions=p["enable_captions"],
+                    show_watermark=p["show_watermark"], autoplay=True,
+                )
+                return jsonify({"ok": True, "html": html_str, "aspect": p["aspect"], "mode": "cinematic_model", "model": cin_model})
         use_lite_engine = (
             os.environ.get("RENDER", "").lower() == "true"
             or os.environ.get("CLOUD_LITE_MODE", "") == "1"
@@ -318,11 +338,16 @@ def api_generate_studio_async():
                     JOBS[job_id].update({"progress": min(97, pct), "stage": f"جاري تصيير الإطارات ({done}/{total})..."})
 
             use_lite_engine = (
-                os.environ.get("RENDER", "").lower() == "true"
-                or os.environ.get("CLOUD_LITE_MODE", "") == "1"
+                (os.environ.get("RENDER", "").lower() == "true" or os.environ.get("CLOUD_LITE_MODE", "") == "1")
+                and os.environ.get("ENABLE_CLOUD_PLAYWRIGHT", "") != "1"
             )
+            cin_model = p.get("cinematic_model", "").strip()
             if use_lite_engine:
                 from generators.cloud_cinematic_gen import render_cloud_cinematic_ad
+                from generators.cinematic_models import MODEL_BY_ID
+                meta = MODEL_BY_ID.get(cin_model)
+                eff_theme = meta["theme_fallback"] if meta else p["theme_name"]
+                eff_layout = meta["layout_fallback"] if meta else p["template_layout"]
                 video_res = render_cloud_cinematic_ad(
                     output_dir=OUTPUT_DIR,
                     audio_path=audio_master["audio_path"],
@@ -335,8 +360,8 @@ def api_generate_studio_async():
                     contact=" - ".join(p["phones"]),
                     cta=p["cta"],
                     aspect="9:16" if p["aspect"] == "9:16_hd" else p["aspect"],
-                    theme_name=p["theme_name"],
-                    template_layout=p["template_layout"],
+                    theme_name=eff_theme,
+                    template_layout=eff_layout,
                     bg_pattern=p["bg_pattern"],
                     media_layout=p["media_layout"],
                     img_scale=p["img_scale"],
@@ -352,6 +377,78 @@ def api_generate_studio_async():
                     logo_bytes=p["logo_bytes"],
                     on_progress=on_prog,
                 )
+            elif cin_model:
+                from generators.cinematic_models import build_model_html, MODEL_BY_ID
+                from generators.html_video_gen import VIDEO_DIMENSIONS, _bytes_to_data_uri, _find_browser
+                from playwright.sync_api import sync_playwright
+                import imageio_ffmpeg, subprocess as _sp
+                if cin_model not in MODEL_BY_ID:
+                    cin_model = "noir_spotlight"
+                w, h = VIDEO_DIMENSIONS.get(p["aspect"], (720, 1280))
+                s_uris = {str(k): _bytes_to_data_uri(b, max_dim=1080) for k, b in (p["scene_images"] or {}).items() if b}
+                html_str = build_model_html(
+                    model_id=cin_model, width=w, height=h,
+                    store_name=p["store_name"], headline=p["headline"], sub_headline=p["sub_headline"],
+                    badge_text=p["badge_text"], pillars=p["pillars"], brands=p["brands"],
+                    address=p["address"], phones=p["phones"], cta=p["cta"],
+                    scene_scripts=p["scene_scripts"], scene_bounds=audio_master["scenes"],
+                    logo_uri=_bytes_to_data_uri(p["logo_bytes"], max_dim=512),
+                    showcase_uri=_bytes_to_data_uri(p["showcase_bytes"], max_dim=1080),
+                    scene_uris=s_uris, enable_captions=p["enable_captions"],
+                    show_watermark=p["show_watermark"], autoplay=False,
+                )
+                stamp = int(time.time() * 1000)
+                hp = os.path.abspath(os.path.join(OUTPUT_DIR, "_cache", f"cm_{stamp}.html"))
+                os.makedirs(os.path.dirname(hp), exist_ok=True)
+                with open(hp, "w", encoding="utf-8") as hf:
+                    hf.write(html_str)
+                fps = int(os.environ.get("RENDER_FPS", "18"))
+                total_dur = float(audio_master["scenes"][-1]["end"])
+                total_frames = max(1, int(total_dur * fps))
+                out_fname = f"studio_model_{cin_model}_{stamp}.mp4"
+                out_path = os.path.join(OUTPUT_DIR, out_fname)
+                ff = imageio_ffmpeg.get_ffmpeg_exe()
+                proc = _sp.Popen([
+                    ff, "-y", "-f", "image2pipe", "-vcodec", "mjpeg", "-r", str(fps), "-i", "-",
+                    "-i", audio_master["audio_path"], "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+                    "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out_path,
+                ], stdin=_sp.PIPE, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
+                try:
+                    with sync_playwright() as pw:
+                        br = pw.chromium.launch(executable_path=_find_browser(), headless=True, args=["--disable-gpu-sandbox", "--no-sandbox", "--disable-dev-shm-usage"])
+                        pg = br.new_page(viewport={"width": w, "height": h}, device_scale_factor=1)
+                        pg.goto("file:///" + hp.replace("\\", "/"), wait_until="networkidle", timeout=20000)
+                        try:
+                            pg.evaluate("() => document.fonts.ready")
+                        except Exception:
+                            pass
+                        for fi in range(total_frames):
+                            pg.evaluate(f"window.__seek({fi / fps:.4f})")
+                            jb = pg.screenshot(type="jpeg", quality=89, animations="disabled")
+                            if fi % 10 == 0 or fi == total_frames - 1:
+                                on_prog(fi + 1, total_frames)
+                            try:
+                                proc.stdin.write(jb)
+                            except BrokenPipeError:
+                                break
+                        br.close()
+                    try:
+                        proc.stdin.close()
+                    except BrokenPipeError:
+                        pass
+                    proc.wait()
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                    try:
+                        os.remove(hp)
+                    except OSError:
+                        pass
+                video_res = {
+                    "filename": out_fname, "path": out_path, "width": w, "height": h,
+                    "duration": round(total_dur, 2), "scenes_count": len(audio_master["scenes"]),
+                    "size_bytes": os.path.getsize(out_path),
+                }
             else:
                 video_res = render_studio_html_video(
                     output_dir=OUTPUT_DIR, master_audio_path=audio_master["audio_path"],
@@ -415,6 +512,12 @@ def api_delete_output(filename):
 def api_studio_themes():
     from generators.design_engine import get_design_catalog
     return jsonify(get_design_catalog())
+
+
+@app.route("/api/cinematic-models", methods=["GET"])
+def api_cinematic_models():
+    from generators.cinematic_models import get_cinematic_models_catalog
+    return jsonify(get_cinematic_models_catalog())
 
 
 @app.route("/api/preview-voice", methods=["POST"])
