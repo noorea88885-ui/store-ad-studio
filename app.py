@@ -218,14 +218,13 @@ def api_preview_html():
             or os.environ.get("CLOUD_LITE_MODE", "") == "1"
         )
         if use_lite_engine:
-            from generators.motion_ad_gen import build_cloud_preview_html
-            html_str = build_cloud_preview_html(
-                output_dir=OUTPUT_DIR,
+            from generators.cloud_cinematic_gen import build_cinematic_preview_html
+            html_str = build_cinematic_preview_html(
                 store_name=p["store_name"],
                 headline=p["headline"],
                 sub_headline=p["sub_headline"],
                 pillars=p["pillars"],
-                brands_line=" - ".join(p["brands"][:7]),
+                brands_line=", ".join(p["brands"][:6]),
                 address=p["address"],
                 contact=" - ".join(p["phones"]),
                 cta=p["cta"],
@@ -245,7 +244,7 @@ def api_preview_html():
                 show_watermark=p["show_watermark"],
                 logo_bytes=p["logo_bytes"],
             )
-            return jsonify({"ok": True, "html": html_str, "aspect": "9:16" if p["aspect"] == "9:16_hd" else p["aspect"], "mode": "cloud_exact"})
+            return jsonify({"ok": True, "html": html_str, "aspect": "9:16" if p["aspect"] == "9:16_hd" else p["aspect"], "mode": "cloud_cinematic"})
         html_str = build_preview_html(
             store_name=p["store_name"], headline=p["headline"], sub_headline=p["sub_headline"],
             badge_text=p["badge_text"], showcase_caption=p["showcase_caption"], pillars_title=p["pillars_title"],
@@ -323,14 +322,15 @@ def api_generate_studio_async():
                 or os.environ.get("CLOUD_LITE_MODE", "") == "1"
             )
             if use_lite_engine:
-                video_res = render_cloud_ultra_lite_ad(
+                from generators.cloud_cinematic_gen import render_cloud_cinematic_ad
+                video_res = render_cloud_cinematic_ad(
                     output_dir=OUTPUT_DIR,
                     audio_path=audio_master["audio_path"],
                     store_name=p["store_name"],
                     headline=p["headline"],
                     sub_headline=p["sub_headline"],
                     pillars=p["pillars"],
-                    brands_line=" • ".join(p["brands"][:7]),
+                    brands_line=", ".join(p["brands"][:6]),
                     address=p["address"],
                     contact=" - ".join(p["phones"]),
                     cta=p["cta"],
