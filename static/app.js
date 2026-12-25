@@ -62,6 +62,54 @@ function showToast(msg) {
   setTimeout(() => toast.classList.remove("show"), 3600);
 }
 
+let selectedModel = "noir_spotlight";
+let cinematicModels = [];
+let activeModelMood = "all";
+
+function renderCinematicModels() {
+  const box = $("cinematicModelsGrid");
+  if (!box) return;
+  box.innerHTML = "";
+  const list = activeModelMood === "all"
+    ? cinematicModels
+    : cinematicModels.filter((m) => m.mood === activeModelMood);
+  list.forEach((m) => {
+    const card = document.createElement("div");
+    card.className = "model-card" + (m.id === selectedModel ? " active" : "");
+    card.innerHTML = `
+      <div class="model-swatch" style="background:linear-gradient(135deg, ${m.bg}, ${m.accent});">
+        <span class="model-num">${m.num}</span>
+        <span class="model-mood">${m.mood}</span>
+      </div>
+      <div class="model-title">${m.name_ar}</div>
+      <div class="model-desc">${m.desc}</div>
+      <button type="button" class="btn btn-outline btn-sm" data-prev="${m.id}" style="margin-top:2px; padding:3px 6px; font-size:0.68rem;">▶ تشغيل حي</button>
+    `;
+    card.addEventListener("click", (ev) => {
+      selectedModel = m.id;
+      if (m.theme_fallback) selectedTheme = m.theme_fallback;
+      if (m.layout_fallback && $("templateLayout")) $("templateLayout").value = m.layout_fallback;
+      box.querySelectorAll(".model-card").forEach((c) => c.classList.remove("active"));
+      card.classList.add("active");
+      if (ev.target && ev.target.dataset && ev.target.dataset.prev) {
+        openLivePreview();
+      } else {
+        showToast(`تم اختيار نموذج ${m.num}: ${m.name_ar} ✨`);
+      }
+    });
+    box.appendChild(card);
+  });
+}
+
+async function loadCinematicModels() {
+  try {
+    const res = await fetch("/api/cinematic-models");
+    const data = await res.json();
+    cinematicModels = data.models || [];
+    renderCinematicModels();
+  } catch (e) {}
+}
+
 let designCatalog = { total_designs: 1600, themes: [], layouts: [], patterns: [] };
 let activeThemeCategory = "all";
 
@@ -234,6 +282,7 @@ function autoBuildScripts() {
 function collectStudioFormData() {
   const form = new FormData();
   form.append("theme", selectedTheme);
+  form.append("cinematic_model", selectedModel);
   form.append("template_layout", $("templateLayout").value);
   form.append("bg_pattern", $("bgPattern") ? $("bgPattern").value : "grid");
   form.append("aspect", $("aspect").value);
@@ -725,6 +774,27 @@ $("btnAutoScripts").addEventListener("click", autoBuildScripts);
 $("btnProduceStudio").addEventListener("click", produceStudioVideo);
 $("btnProduceStudioBottom").addEventListener("click", produceStudioVideo);
 
+if ($("btnRandomModel")) {
+  $("btnRandomModel").addEventListener("click", () => {
+    if (!cinematicModels.length) return;
+    const m = cinematicModels[Math.floor(Math.random() * cinematicModels.length)];
+    selectedModel = m.id;
+    if (m.theme_fallback) selectedTheme = m.theme_fallback;
+    if (m.layout_fallback && $("templateLayout")) $("templateLayout").value = m.layout_fallback;
+    renderCinematicModels();
+    showToast(`تم اختيار نموذج عشوائي ${m.num}: ${m.name_ar} 🎲`);
+  });
+}
+document.querySelectorAll("#modelMoodTabs .chip-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeModelMood = btn.dataset.mood || "all";
+    document.querySelectorAll("#modelMoodTabs .chip-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderCinematicModels();
+  });
+});
+
+loadCinematicModels();
 loadThemes();
 loadVoices().then(loadSettingsAndBrandKit);
 loadHistory();
