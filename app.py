@@ -123,6 +123,8 @@ def _parse_studio_form(req):
     headline = req.form.get("headline", "أحدث الأجهزة الكهربائية والمنزلية").strip()
     sub_headline = req.form.get("sub_headline", "أجهزة ذكية • موبايلات • تاب • iPad").strip()
     badge_text = req.form.get("badge_text", "وجهتكم الأولى للتسوق").strip()
+    offer_badge = req.form.get("offer_badge", "").strip()
+    script_dialect = req.form.get("script_dialect", "iraqi_ad").strip()
     showcase_caption = req.form.get("showcase_caption", "تشكيلة متكاملة من أحدث الموديلات العالمية").strip()
     pillars_title = req.form.get("pillars_title", "مزايا وخيارات دفع مرنة").strip()
     address = req.form.get("address", "").strip()
@@ -149,6 +151,7 @@ def _parse_studio_form(req):
     logo_bytes = req.files["logo_image"].read() if "logo_image" in req.files and req.files["logo_image"].filename else None
     showcase_bytes = req.files["showcase_image"].read() if "showcase_image" in req.files and req.files["showcase_image"].filename else None
     custom_music_bytes = req.files["music_file"].read() if "music_file" in req.files and req.files["music_file"].filename else None
+    custom_voice_bytes = req.files["voice_file"].read() if "voice_file" in req.files and req.files["voice_file"].filename else None
     scene_images = {}
     for idx in range(4):
         fkey = f"scene_image_{idx}"
@@ -183,7 +186,8 @@ def _parse_studio_form(req):
 
     return {
         "store_name": store_name, "headline": headline, "sub_headline": sub_headline,
-        "badge_text": badge_text, "showcase_caption": showcase_caption, "pillars_title": pillars_title,
+        "badge_text": badge_text, "offer_badge": offer_badge, "script_dialect": script_dialect,
+        "showcase_caption": showcase_caption, "pillars_title": pillars_title,
         "address": address, "service_tag": service_tag, "phones": phones, "website": website,
         "cta": cta, "brands": brands, "pillars": pillars, "scene_scripts": scene_scripts,
         "voice": req.form.get("voice", "gemini:Charon"), "rate": req.form.get("rate", "+6%"),
@@ -206,7 +210,8 @@ def _parse_studio_form(req):
         "enable_captions": req.form.get("enable_captions", "true").lower() == "true",
         "show_watermark": req.form.get("show_watermark", "true").lower() == "true",
         "logo_bytes": logo_bytes, "showcase_bytes": showcase_bytes,
-        "custom_music_bytes": custom_music_bytes, "scene_images": scene_images,
+        "custom_music_bytes": custom_music_bytes, "custom_voice_bytes": custom_voice_bytes,
+        "scene_images": scene_images,
     }
 
 
@@ -231,6 +236,7 @@ def api_preview_html():
                     showcase_uri=_bytes_to_data_uri(p["showcase_bytes"], max_dim=800),
                     scene_uris=s_uris, enable_captions=p["enable_captions"],
                     show_watermark=p["show_watermark"], autoplay=True,
+                    offer_badge=p["offer_badge"],
                 )
                 return jsonify({"ok": True, "html": html_str, "aspect": p["aspect"], "mode": "cinematic_model", "model": cin_model})
         use_lite_engine = (
@@ -263,6 +269,8 @@ def api_preview_html():
                 enable_captions=p["enable_captions"],
                 show_watermark=p["show_watermark"],
                 logo_bytes=p["logo_bytes"],
+                cinematic_model=cin_model,
+                offer_badge=p["offer_badge"],
             )
             return jsonify({"ok": True, "html": html_str, "aspect": "9:16" if p["aspect"] == "9:16_hd" else p["aspect"], "mode": "cloud_cinematic"})
         html_str = build_preview_html(
@@ -324,7 +332,9 @@ def api_generate_studio_async():
                 scene_texts=p["scene_scripts"], output_dir=OUTPUT_DIR, voice=p["voice"],
                 rate=p["rate"], pitch=p["pitch"], voice_style=p["voice_style"],
                 music_style=p["music_style"],
-                custom_music_bytes=p["custom_music_bytes"], enable_sfx=p["enable_sfx"],
+                custom_music_bytes=p["custom_music_bytes"],
+                custom_voice_bytes=p["custom_voice_bytes"],
+                enable_sfx=p["enable_sfx"],
                 gemini_api_key=p["gemini_api_key"],
                 scene_gap_sec=p["scene_gap_sec"],
                 manual_durations=p["manual_durations"],
@@ -375,6 +385,8 @@ def api_generate_studio_async():
                     enable_captions=p["enable_captions"],
                     show_watermark=p["show_watermark"],
                     logo_bytes=p["logo_bytes"],
+                    cinematic_model=cin_model,
+                    offer_badge=p["offer_badge"],
                     on_progress=on_prog,
                 )
             elif cin_model:
@@ -396,6 +408,7 @@ def api_generate_studio_async():
                     showcase_uri=_bytes_to_data_uri(p["showcase_bytes"], max_dim=1080),
                     scene_uris=s_uris, enable_captions=p["enable_captions"],
                     show_watermark=p["show_watermark"], autoplay=False,
+                    offer_badge=p["offer_badge"],
                 )
                 stamp = int(time.time() * 1000)
                 hp = os.path.abspath(os.path.join(OUTPUT_DIR, "_cache", f"cm_{stamp}.html"))
@@ -518,6 +531,35 @@ def api_studio_themes():
 def api_cinematic_models():
     from generators.cinematic_models import get_cinematic_models_catalog
     return jsonify(get_cinematic_models_catalog())
+
+
+@app.route("/api/polish-script", methods=["POST"])
+def api_polish_script():
+    """Rewrite 5 ad scene scripts into engaging Iraqi commercial dialect or broadcast Fusha."""
+    try:
+        from generators.ai_director import polish_commercial_scripts
+        data = request.get_json(silent=True) or {}
+        cfg = _load_config()
+        gem_key = (
+            str(data.get("gemini_api_key", "")).strip()
+            or cfg.get("gemini_api_key", "")
+            or os.environ.get("GEMINI_API_KEY", "")
+        )
+        res = polish_commercial_scripts(
+            scene_scripts=data.get("scene_scripts") or [],
+            store_name=str(data.get("store_name", "")).strip(),
+            headline=str(data.get("headline", "")).strip(),
+            sub_headline=str(data.get("sub_headline", "")).strip(),
+            offer_badge=str(data.get("offer_badge", "")).strip(),
+            pillars=data.get("pillars") or [],
+            address=str(data.get("address", "")).strip(),
+            cta=str(data.get("cta", "اطلب الآن")).strip(),
+            dialect=str(data.get("dialect", "iraqi_ad")).strip(),
+            gemini_api_key=gem_key,
+        )
+        return jsonify({"ok": True, **res})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
 
 
 @app.route("/api/preview-voice", methods=["POST"])
