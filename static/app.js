@@ -261,6 +261,7 @@ async function loadHistory() {
 function autoBuildScripts() {
   const store = $("storeName").value.trim() || "متجرنا";
   const badge = $("badgeText").value.trim() || "كل ما تحتاجه بمكان واحد";
+  const offer = $("offerBadge") ? $("offerBadge").value.trim() : "";
   const head = $("headline").value.trim() || "أحدث الأجهزة والمنتجات";
   const sub = $("subHeadline").value.trim();
   const p1 = $("p1t").value.trim();
@@ -270,13 +271,22 @@ function autoBuildScripts() {
   const srv = $("serviceTag").value.trim();
   const cta = $("cta").value.trim() || "اطلب الآن";
   const pillars = [p1, p2, p3].filter(Boolean).join("، ");
+  const dialect = $("scriptDialect") ? $("scriptDialect").value : "iraqi_ad";
 
-  $("script0").value = `أهلاً بكم في ${store}! ${badge}.`;
-  $("script1").value = `نوفر لكم ${head}${sub ? "، " + sub : ""}، من أشهر الماركات العالمية.`;
-  $("script2").value = `ومتوفر لدينا ${pillars} بأفضل الأسعار وضمان حقيقي!`;
-  $("script3").value = `عنواننا: ${addr || store}${srv ? "، مع " + srv : ""}.`;
-  $("script4").value = `${cta} وتواصل معنا عبر الأرقام الظاهرة على الشاشة!`;
-  showToast("تم تحديث نصوص المشاهد الـ 5 تلقائياً ✨");
+  if (dialect === "iraqi_ad") {
+    $("script0").value = `تدوّر على الأصلي وبسعر يريّح بالك؟... أهلاً بيك بـ ${store}!`;
+    $("script1").value = `يمّنا ${head}${sub ? "، " + sub : ""}، كلشي تحتاجه ومن أشهر الماركات العالمية.`;
+    $("script2").value = `${offer ? offer + "! " : ""}نوفّرلك ${pillars || "أفضل العروض"} بضمان حقيقي يطمّن قلبك.`;
+    $("script3").value = `تگدر تزورنا بـ ${addr || store}${srv ? "... و" + srv : ""}.`;
+    $("script4").value = `لا تفوّت العرض... ${cta} وراسلنا أو اتصل هسه على الأرقام الظاهرة على الشاشة!`;
+  } else {
+    $("script0").value = `في ${store}... ${badge}.`;
+    $("script1").value = `نُقَدِّمُ لكُم ${head}${sub ? "، " + sub : ""}، من أرقى الماركاتِ العالمية.`;
+    $("script2").value = `${offer ? "ومعَ " + offer + "... " : ""}نوفرُ لكُم ${pillars || "مزايا حصرية"} بأعلى جودةٍ وضمانٍ حقيقي.`;
+    $("script3").value = `عنوانُنا: ${addr || store}${srv ? "... " + srv : ""}.`;
+    $("script4").value = `${cta.includes("الآن") ? cta : cta + " الآن"}، وتواصلوا معنا عبر الأرقامِ الظاهرةِ على الشاشة!`;
+  }
+  showToast("تم تحديث نصوص المشاهد الـ 5 بأسلوب إعلاني متقن ✨");
 }
 
 function collectStudioFormData() {
@@ -301,6 +311,8 @@ function collectStudioFormData() {
 
   form.append("store_name", $("storeName").value);
   form.append("badge_text", $("badgeText").value);
+  form.append("offer_badge", $("offerBadge") ? $("offerBadge").value : "");
+  form.append("script_dialect", $("scriptDialect") ? $("scriptDialect").value : "iraqi_ad");
   form.append("headline", $("headline").value);
   form.append("sub_headline", $("subHeadline").value);
   form.append("brands", $("brands").value);
@@ -334,6 +346,11 @@ function collectStudioFormData() {
   if ($("sceneImg0").files[0]) form.append("scene_image_0", $("sceneImg0").files[0]);
   if ($("sceneImg3").files[0]) form.append("scene_image_3", $("sceneImg3").files[0]);
   if ($("musicFile") && $("musicFile").files[0]) form.append("music_file", $("musicFile").files[0]);
+  if (recordedVoiceBlob) {
+    form.append("voice_file", recordedVoiceBlob, "mic_voiceover.webm");
+  } else if ($("voiceFile") && $("voiceFile").files[0]) {
+    form.append("voice_file", $("voiceFile").files[0]);
+  }
   return form;
 }
 
@@ -565,6 +582,11 @@ async function runAiDirector() {
     if (!data.ok) throw new Error(data.error || "فشل المخرج الذكي");
     const p = data.plan;
     if (p.template_layout) $("templateLayout").value = p.template_layout;
+    if (p.cinematic_model && cinematicModels.some((m) => m.id === p.cinematic_model)) {
+      selectedModel = p.cinematic_model;
+      renderCinematicModels();
+    }
+    if (p.offer_badge && $("offerBadge")) $("offerBadge").value = p.offer_badge;
     if (p.theme) {
       selectedTheme = p.theme;
       loadThemes();
@@ -753,6 +775,123 @@ async function previewSelectedVoice() {
   }
 }
 if ($("btnPreviewVoice")) $("btnPreviewVoice").addEventListener("click", previewSelectedVoice);
+
+// --- Commercial Script Polisher (Iraqi Dialect / Broadcast Fusha) ---
+async function polishScriptsAI() {
+  const btn = $("btnPolishScripts");
+  if (!btn) return;
+  btn.disabled = true;
+  const origTxt = btn.textContent;
+  btn.textContent = "⏳ جاري تحسين الصياغة الإعلانية...";
+  try {
+    const scripts = [];
+    for (let i = 0; i < 5; i++) scripts.push($(`script${i}`).value);
+    const res = await fetch("/api/polish-script", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        scene_scripts: scripts,
+        store_name: $("storeName").value,
+        headline: $("headline").value,
+        sub_headline: $("subHeadline").value,
+        offer_badge: $("offerBadge") ? $("offerBadge").value : "",
+        pillars: [
+          { title: $("p1t").value, desc: $("p1d").value },
+          { title: $("p2t").value, desc: $("p2d").value },
+          { title: $("p3t").value, desc: $("p3d").value },
+        ],
+        address: $("address").value,
+        cta: $("cta").value,
+        dialect: $("scriptDialect") ? $("scriptDialect").value : "iraqi_ad",
+        gemini_api_key: $("geminiApiKey").value,
+      }),
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "تعذر تحسين النص");
+    (data.scripts || []).slice(0, 5).forEach((s, i) => {
+      if ($(`script${i}`)) $(`script${i}`).value = s;
+    });
+    showToast(`تم صقل النصوص الإعلانية (${data.dialect === "iraqi_ad" ? "عراقي جذاب" : "فصحى فخمة"} — ${data.source}) 🪄`);
+  } catch (err) {
+    showToast("خطأ: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origTxt;
+  }
+}
+if ($("btnPolishScripts")) $("btnPolishScripts").addEventListener("click", polishScriptsAI);
+
+// --- Direct Browser Mic Voiceover Recorder (auto-mastered on backend!) ---
+let recordedVoiceBlob = null;
+let mediaRecorder = null;
+let recChunks = [];
+let recSeconds = 0;
+let recInterval = null;
+
+function _fmtSec(s) {
+  const m = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `${m}:${ss}`;
+}
+
+if ($("btnRecordVoice")) {
+  $("btnRecordVoice").addEventListener("click", async () => {
+    const btn = $("btnRecordVoice");
+    const timerEl = $("recTimer");
+    const clrBtn = $("btnClearRecordedVoice");
+    const prevEl = $("recordedVoicePreview");
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+      mediaRecorder.stop();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recChunks = [];
+      mediaRecorder = new MediaRecorder(stream);
+      mediaRecorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) recChunks.push(ev.data);
+      };
+      mediaRecorder.onstop = () => {
+        clearInterval(recInterval);
+        stream.getTracks().forEach((tr) => tr.stop());
+        recordedVoiceBlob = new Blob(recChunks, { type: "audio/webm" });
+        prevEl.src = URL.createObjectURL(recordedVoiceBlob);
+        prevEl.style.display = "block";
+        clrBtn.style.display = "inline-flex";
+        btn.textContent = "🔴 إعادة التسجيل";
+        btn.classList.remove("recording");
+        showToast("تم حفظ تسجيلك الصوتي — سيُعالج بماستر إذاعي PRO تلقائياً 🎙️");
+      };
+      mediaRecorder.start();
+      recSeconds = 0;
+      timerEl.textContent = "00:00";
+      timerEl.style.display = "inline";
+      btn.textContent = "⏹ إيقاف التسجيل";
+      btn.classList.add("recording");
+      recInterval = setInterval(() => {
+        recSeconds += 1;
+        timerEl.textContent = _fmtSec(recSeconds);
+      }, 1000);
+    } catch (e) {
+      showToast("تعذر الوصول للميكروفون — يمكنك رفع ملف صوتي جاهز بدلاً منه");
+    }
+  });
+}
+
+if ($("btnClearRecordedVoice")) {
+  $("btnClearRecordedVoice").addEventListener("click", () => {
+    recordedVoiceBlob = null;
+    if ($("recordedVoicePreview")) {
+      $("recordedVoicePreview").src = "";
+      $("recordedVoicePreview").style.display = "none";
+    }
+    if ($("recTimer")) $("recTimer").style.display = "none";
+    $("btnClearRecordedVoice").style.display = "none";
+    if ($("btnRecordVoice")) $("btnRecordVoice").textContent = "🔴 تسجيل صوتي";
+    if ($("voiceFile")) $("voiceFile").value = "";
+    showToast("تم مسح التسجيل الخاص والعودة للصوت المختار");
+  });
+}
 
 $("btnSaveGemini").addEventListener("click", async () => {
   const res = await fetch("/api/settings", {
