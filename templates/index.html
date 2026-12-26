@@ -88,7 +88,7 @@
         </div>
         <div id="cinematicModelsGrid" class="models-grid"></div>
         <p style="font-size:0.74rem; color:var(--muted); margin-top:8px;">
-          💡 اضغط <strong>👁️ معاينة فورية</strong> لتشغيل النموذج المختار حيّاً بـ 60fps ببيانات متجرك. على الحاسوب يُصدَّر MP4 بكامل الحركات الـ SVG و3D؛ وعلى Render المجاني يُصدَّر بنسخة خفيفة بألوان وهوية النموذج (ضمن حد 512MB RAM).
+          💡 اضغط <strong>👁️ معاينة فورية</strong> لتشغيل النموذج المختار حيّاً بـ 60fps ببيانات متجرك. على الحاسوب يُصدَّر MP4 بكامل الحركات الـ SVG و3D؛ وعلى Render المجاني يُصدَّر بهوية النموذج الخاصة وشارات العروض وحركة دقات متتابعة (2-Beat Reveal) ضمن حد 512MB RAM.
         </p>
 
         <details class="adv-details" style="margin-top:12px;">
@@ -219,6 +219,10 @@
             <input id="badgeText" type="text" value="وجهتكم الأولى للتسوق" />
           </div>
           <div class="field full">
+            <label for="offerBadge">شارة العرض / السعر / الخصم البارزة (ختم إعلاني متحرك — اختياري)</label>
+            <input id="offerBadge" type="text" placeholder="مثال: خصم 30% • بسعر 299,000 د.ع • توصيل مجاني" value="نقداً وبالتقسيط المريح" />
+          </div>
+          <div class="field full">
             <label for="headline">العنوان الرئيسي (المشهد 1)</label>
             <input id="headline" type="text" value="أحدث الأجهزة الكهربائية والمنزلية" />
           </div>
@@ -346,8 +350,10 @@
           <div class="field">
             <label for="musicStyle">الموسيقى الخلفية (تخفض تلقائياً أثناء الكلام)</label>
             <select id="musicStyle">
-              <option value="luxury_ambient">فاخرة سينمائية هادئة (Luxury Pad)</option>
+              <option value="iraqi_modern_beat">🔥 إيقاع تجاري عراقي/خليجي حديث (108 BPM - الأعلى مقبولية)</option>
+              <option value="luxury_ambient">فاخرة سينمائية دافئة (Luxury Studio)</option>
               <option value="upbeat_modern">عصرية حيوية سريعة (Upbeat 116 BPM)</option>
+              <option value="epic_prestige">ملحمية فخمة للشركات والمكاتب (Epic Prestige)</option>
               <option value="none">بدون موسيقى خلفية</option>
             </select>
           </div>
@@ -386,10 +392,34 @@
               <button id="btnPreviewVoice" type="button" class="btn btn-outline">
                 🎧 تجربة الصوت قبل المونتاج
               </button>
-              <span style="font-size:0.78rem; color:var(--muted);">يسمّعك المشهد 1 بنفس الصوت والسرعة والأسلوب قبل تصيير الفيديو</span>
+              <span style="font-size:0.78rem; color:var(--muted);">يسمّعك المشهد 1 بنفس الصوت والماستر الإذاعي PRO (ومخبّأ لحفظ كوتا Gemini!)</span>
             </div>
             <div id="voicePreviewResult" style="margin-top:8px;"></div>
           </div>
+          <div class="field full mic-voice-box">
+            <div class="preview-header" style="margin-bottom:8px; gap:8px; flex-wrap:wrap;">
+              <label style="margin:0; font-weight:800; color:var(--accent2);">🎙️ بديل واقعي 100%: سجّل بصوتك أو ارفع تعليقاً جاهزاً (يُعالج بماستر إذاعي PRO)</label>
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <button id="btnRecordVoice" type="button" class="btn btn-outline btn-sm">🔴 تسجيل صوتي</button>
+                <span id="recTimer" style="font-size:0.78rem; color:var(--muted); display:none;">00:00</span>
+                <button id="btnClearRecordedVoice" type="button" class="btn btn-outline btn-sm" style="display:none;">✖ مسح التسجيل</button>
+              </div>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+              <input id="voiceFile" type="file" accept="audio/*" style="flex:1; min-width:200px;" />
+              <audio id="recordedVoicePreview" controls style="display:none; max-width:260px; height:36px;"></audio>
+            </div>
+          </div>
+        </div>
+        <div class="polish-bar">
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; flex:1;">
+            <label for="scriptDialect" style="font-size:0.8rem; color:var(--muted); font-weight:700; white-space:nowrap;">أسلوب اللهجة الإعلانية:</label>
+            <select id="scriptDialect" style="flex:1; min-width:190px;">
+              <option value="iraqi_ad">🇮🇶 لهجة عراقية إعلانية جذابة وقريبة للقلب</option>
+              <option value="fusha_luxury">✨ فصحى إعلانية تلفزيونية فخمة ورزينة</option>
+            </select>
+          </div>
+          <button id="btnPolishScripts" type="button" class="btn btn-primary btn-sm">🪄 تحسين الصياغة الإعلانية بالذكاء</button>
         </div>
         <div class="scripts-stack">
           <div class="field">
