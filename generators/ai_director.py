@@ -89,8 +89,10 @@ def _local_smart_direct(prompt: str, store_name: str = "", address: str = "", ph
         return {
             "source": "local",
             "template_layout": "editorial_grid",
+            "cinematic_model": "golden_arch_royal",
             "theme": "luxury_noir_gold",
-            "music_style": "luxury_ambient",
+            "music_style": "epic_prestige",
+            "offer_badge": exp or "ثقة وسرية تامة",
             "store_name": extracted_name,
             "badge_text": badge,
             "headline": "العدالة والخبرة في جميع القضايا",
@@ -121,8 +123,10 @@ def _local_smart_direct(prompt: str, store_name: str = "", address: str = "", ph
         return {
             "source": "local",
             "template_layout": "corporate_showcase",
+            "cinematic_model": "liquid_ivory_light",
             "theme": "modern_cobalt",
             "music_style": "luxury_ambient",
+            "offer_badge": exp or "حجز سريع وعناية فائقة",
             "store_name": extracted_name,
             "badge_text": exp or "رعاية صحية متكاملة",
             "headline": "صحتك وراحتك أولويتنا",
@@ -152,8 +156,10 @@ def _local_smart_direct(prompt: str, store_name: str = "", address: str = "", ph
         return {
             "source": "local",
             "template_layout": "corporate_showcase",
+            "cinematic_model": "emerald_vault",
             "theme": "luxury_noir_gold",
-            "music_style": "luxury_ambient",
+            "music_style": "epic_prestige",
+            "offer_badge": exp or "استشارة عقارية مجانية",
             "store_name": extracted_name,
             "badge_text": exp or "ثقة وجودة في التنفيذ",
             "headline": "نبني مستقبلك بأعلى معايير الجودة",
@@ -183,8 +189,10 @@ def _local_smart_direct(prompt: str, store_name: str = "", address: str = "", ph
         return {
             "source": "local",
             "template_layout": "corporate_showcase",
+            "cinematic_model": "cyber_kinetic",
             "theme": "modern_cobalt",
             "music_style": "upbeat_modern",
+            "offer_badge": "مقاعد محدودة",
             "store_name": extracted_name,
             "badge_text": "سجّل الآن • مقاعد محدودة",
             "headline": "طوّر مهاراتك واصنع مستقبلك",
@@ -217,8 +225,10 @@ def _local_smart_direct(prompt: str, store_name: str = "", address: str = "", ph
         return {
             "source": "local",
             "template_layout": "editorial_grid",
+            "cinematic_model": "split_curtain" if is_food else "ribbon_royal",
             "theme": "luxury_noir_gold" if is_food else "royal_emerald",
-            "music_style": "upbeat_modern" if is_food else "luxury_ambient",
+            "music_style": "iraqi_modern_beat" if is_food else "luxury_ambient",
+            "offer_badge": "طازج يومياً" if is_food else "تشكيلة حصرية",
             "store_name": extracted_name,
             "badge_text": "جديدنا اليوم" if is_food else "تشكيلة حصرية",
             "headline": headline,
@@ -249,8 +259,10 @@ def _local_smart_direct(prompt: str, store_name: str = "", address: str = "", ph
         return {
             "source": "local",
             "template_layout": "flash_sale",
+            "cinematic_model": "flash_promo_red",
             "theme": "vibrant_retail",
-            "music_style": "upbeat_modern",
+            "music_style": "iraqi_modern_beat",
+            "offer_badge": badge,
             "store_name": extracted_name,
             "badge_text": badge,
             "headline": "تخفيضات كبرى لفترة محدودة!",
@@ -280,8 +292,10 @@ def _local_smart_direct(prompt: str, store_name: str = "", address: str = "", ph
         return {
             "source": "local",
             "template_layout": "corporate_showcase",
+            "cinematic_model": "noir_spotlight",
             "theme": "luxury_noir_gold",
-            "music_style": "luxury_ambient",
+            "music_style": "iraqi_modern_beat",
+            "offer_badge": "نقداً وبالتقسيط المريح",
             "store_name": extracted_name,
             "badge_text": exp or "وجهتكم الأولى للتسوق",
             "headline": "أحدث الأجهزة الكهربائية والمنزلية",
@@ -317,8 +331,10 @@ def _local_smart_direct(prompt: str, store_name: str = "", address: str = "", ph
     return {
         "source": "local",
         "template_layout": "corporate_showcase",
+        "cinematic_model": "noir_spotlight",
         "theme": "luxury_noir_gold",
         "music_style": "luxury_ambient",
+        "offer_badge": exp or "جودة مضمونة",
         "store_name": extracted_name,
         "badge_text": exp or "جودة • ثقة • احترافية",
         "headline": extracted_name,
@@ -375,8 +391,10 @@ def ai_direct_storyboard(
         "وأرجع كائن JSON فقط بدون أي نص إضافي أو علامات markdown، يحتوي على المفاتيح التالية بدقة:\n"
         "{\n"
         '  "template_layout": "corporate_showcase أو flash_sale أو editorial_grid",\n'
+        '  "cinematic_model": "noir_spotlight أو flash_promo_red أو golden_arch_royal أو liquid_ivory_light أو ribbon_royal أو cyber_kinetic أو split_curtain أو floating_3d_cards أو emerald_vault",\n'
         '  "theme": "luxury_noir_gold أو modern_cobalt أو royal_emerald أو vibrant_retail",\n'
-        '  "music_style": "luxury_ambient أو upbeat_modern",\n'
+        '  "music_style": "iraqi_modern_beat أو luxury_ambient أو upbeat_modern أو epic_prestige",\n'
+        '  "offer_badge": "شارة عرض/سعر/خصم بارزة قصيرة 2-4 كلمات مثل: خصم 25% أو نقداً وبالتقسيط",\n'
         '  "store_name": "اسم المتجر/المكتب/الشركة بالعربية",\n'
         '  "badge_text": "شارة قصيرة جذابة 3-4 كلمات",\n'
         '  "headline": "عنوان رئيسي قوي 3-6 كلمات",\n'
@@ -443,3 +461,118 @@ def ai_direct_storyboard(
     fallback = _local_smart_direct(prompt, store_name, address, phones)
     fallback["warning"] = f"تعذر الاتصال بـ Gemini ({last_err})، تم استخدام المخرج المحلي."
     return fallback
+
+
+def _local_polish_scripts(
+    store_name: str,
+    headline: str,
+    sub_headline: str,
+    offer_badge: str,
+    pillars: list,
+    address: str,
+    cta: str,
+    dialect: str = "iraqi_ad",
+) -> list[str]:
+    st = (store_name or "متجرنا").strip()
+    hl = (headline or "أحدث المنتجات والعروض").strip()
+    sub = (sub_headline or "").strip()
+    off = (offer_badge or "").strip()
+    addr = (address or st).strip()
+    cta_t = (cta or "اطلب الآن").strip()
+    p_titles = []
+    for pl in (pillars or [])[:3]:
+        t = pl.get("title", "").strip() if isinstance(pl, dict) else str(pl).strip()
+        if t:
+            p_titles.append(t)
+    p_line = "، ".join(p_titles) if p_titles else "جودة عالية وضمان حقيقي"
+
+    if dialect == "fusha_luxury":
+        cta_end = cta_t if "الآن" in cta_t else f"{cta_t} الآن"
+        return [
+            f"في {st}... حيثُ تَلتَقي الجودةُ الفائقةُ بالثقةِ الحقيقية.",
+            f"نُقَدِّمُ لكُم {hl}{('، ' + sub) if sub else ''}، بأرقى المعاييرِ العالمية.",
+            f"ومَعَ {off or 'عروضِنَا الحصرية'}... نوفّرُ لكُم {p_line} بكلِّ احترافية.",
+            f"عنوانُنا: {addr}... خِدمةٌ سريعةٌ وضمانٌ يَمنَحُكُم راحةَ البال.",
+            f"{cta_end}، وتواصلوا معنا عبر الأرقامِ الظاهرةِ على الشاشة.",
+        ]
+    # iraqi_ad: natural, warm, high-converting Baghdadi commercial voiceover
+    return [
+        f"تدوّر على الأصلي وبسعر يريّح بالك؟... أهلاً بيك بـ {st}!",
+        f"يمّنا {hl}{('، ' + sub) if sub else ''}، كلشي تحتاجه ومن أرقى الماركات العالمية.",
+        f"{(off + '! ') if off else ''}نوفّرلك {p_line}، بضمان حقيقي يطَمّن قلبك.",
+        f"تگدر تزورنا بـ {addr}... وتوصيلنا سريع يوصلك لباب بيتك!",
+        f"لا تفوّت العرض... {cta_t} وراسلنا أو اتصل هسه على الأرقام الظاهرة على الشاشة!",
+    ]
+
+
+def polish_commercial_scripts(
+    scene_scripts: list[str],
+    store_name: str = "",
+    headline: str = "",
+    sub_headline: str = "",
+    offer_badge: str = "",
+    pillars: list | None = None,
+    address: str = "",
+    cta: str = "اطلب الآن",
+    dialect: str = "iraqi_ad",
+    gemini_api_key: str = "",
+) -> dict:
+    """
+    Polish 5 Arabic commercial voiceover lines into natural Iraqi commercial style
+    or prestigious broadcast Fusha with breath pauses and light diacritics for TTS clarity.
+    Uses Gemini text models (separate generous free quota from TTS) with instant local fallback.
+    """
+    dialect = dialect if dialect in ("iraqi_ad", "fusha_luxury") else "iraqi_ad"
+    key = (gemini_api_key or "").strip()
+    local_res = _local_polish_scripts(
+        store_name, headline, sub_headline, offer_badge, pillars or [], address, cta, dialect
+    )
+    if not key:
+        return {"scripts": local_res, "source": "local", "dialect": dialect}
+
+    style_rule = (
+        "لهجة عراقية بغدادية تجارية جذابة وطبيعية جداً وقريبة للقلب (مثل مذيعي الإعلانات العراقية المحترفين: "
+        "يمّنا، تدوّر على، هسه، لباب بيتك، يريّح بالك). تجنّب الألفاظ المصرية أو المبالغة العامية غير المفهومة."
+        if dialect == "iraqi_ad"
+        else "لغة عربية فصحى إعلانية تلفزيونية فخمة ورزينة ذات هيبة، مع تشكيل خفيف ودقيق للكلمات الحساسة لضمان نطق صحيح 100%."
+    )
+    draft = "\n".join(f"{i+1}. {(s or '').strip()}" for i, s in enumerate((scene_scripts or [])[:5]))
+    prompt = (
+        "أنت كاتب نصوص إعلانات تلفزيونية وريلز عربي محترف.\n"
+        f"أعد صياغة هذه الـ 5 مشاهد الإعلانية بأسلوب: {style_rule}\n"
+        "قواعد إلزامية:\n"
+        "- أرجع JSON فقط بصيغة: {\"scripts\": [\"...\", \"...\", \"...\", \"...\", \"...\"]} بدون أي نص إضافي.\n"
+        "- كل مشهد جملة أو جملتين قصيرتين (7 إلى 15 كلمة) بإيقاع إعلاني مشوّق.\n"
+        "- أضف علامات وقف تنفسية طبيعية (، و ...) بين العبارات ليكون الإلقاء الصوتي سلساً وواقعياً.\n"
+        "- لا تكتب أرقام هواتف أو رموز أو إيموجي داخل النص الصوتي، قل (الأرقام الظاهرة على الشاشة).\n"
+        "- حوّل علامة % إلى كلمة (بالمئة) ود.ع إلى (دينار عراقي).\n"
+        f"اسم المتجر/المكتب: {store_name}\n"
+        f"العنوان: {headline} | {sub_headline}\n"
+        f"شارة العرض: {offer_badge}\n"
+        f"الموقع: {address}\n"
+        f"الدعوة للطلب: {cta}\n"
+        f"النصوص الأولية:\n{draft}"
+    )
+
+    for model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-lite-latest"):
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
+        try:
+            resp = requests.post(
+                url,
+                json={
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.55, "responseMimeType": "application/json"},
+                },
+                timeout=18,
+            )
+            if resp.status_code == 200:
+                txt = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", txt, flags=re.DOTALL).strip()
+                parsed = json.loads(txt)
+                scripts = parsed.get("scripts")
+                if isinstance(scripts, list) and len(scripts) == 5 and all(isinstance(x, str) and x.strip() for x in scripts):
+                    return {"scripts": [x.strip() for x in scripts], "source": f"gemini ({model_name})", "dialect": dialect}
+        except Exception:
+            continue
+
+    return {"scripts": local_res, "source": "local", "dialect": dialect}

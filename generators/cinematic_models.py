@@ -84,6 +84,7 @@ def build_model_html(
     enable_captions: bool = True,
     show_watermark: bool = True,
     autoplay: bool = False,
+    offer_badge: str = "",
 ) -> str:
     """Build a full 5-scene animated HTML5/CSS3/SVG commercial tailored to one of the 20 signature models."""
     cfg = MODEL_CONFIGS.get(model_id, MODEL_CONFIGS["noir_spotlight"])
@@ -105,6 +106,7 @@ def build_model_html(
     hl = html.escape(headline.strip() or "أحدث الأجهزة الكهربائية والمنزلية")
     sub = html.escape(sub_headline.strip() or "جودة عالية وأسعار منافسة")
     bdg = html.escape(badge_text.strip() or "وجهتكم الأولى للتسوق")
+    off_txt = html.escape((offer_badge or "").strip())
     addr = html.escape(address.strip() or st_name)
     cta_e = html.escape(cta.strip() or "اطلب الآن")
     ph_list = [html.escape(x.strip()) for x in (phones or []) if x.strip()][:2]
@@ -129,10 +131,16 @@ def build_model_html(
           <path d="M32 14 L46 32 L32 50 L18 32 Z" fill="{cfg['ac']}"/></svg></div>'''
     )
 
-    def _photo_card(src_uri: str, fallback_html: str) -> str:
+    def _photo_card(src_uri: str, fallback_html: str, show_offer: bool = False) -> str:
+        seal = f'<div class="offer-seal" id="offerSeal">{off_txt}</div>' if (show_offer and off_txt) else ""
         if src_uri:
-            return f'<div class="photo-card"><img src="{src_uri}" alt=""/></div>'
-        return f'<div class="hero-card">{fallback_html}</div>'
+            return (
+                f'<div class="photo-card">'
+                f'<img class="ph-blur" src="{src_uri}" alt=""/>'
+                f'<img class="ph-main" src="{src_uri}" alt=""/>'
+                f'{seal}</div>'
+            )
+        return f'<div class="hero-card">{seal}{fallback_html}</div>'
 
     pillars_html = "".join(
         f'''<div class="p-card" id="pc-{i}">
@@ -262,9 +270,12 @@ html,body{{width:{width}px;height:{height}px;overflow:hidden;font-family:'Cairo'
 .hero-accent{{color:var(--ac)}}
 .hero-sub{{font-size:calc(29px * var(--s));font-weight:600;color:var(--mut);line-height:1.45;max-width:92%}}
 .divider{{height:2.5px;width:calc(220px * var(--s));background:linear-gradient(90deg,transparent,var(--ac),transparent)}}
-.hero-card{{width:94%;padding:calc(44px * var(--s)) calc(28px * var(--s));border-radius:var(--rad);background:var(--card);border:1.5px solid var(--ac);box-shadow:0 24px 60px rgba(0,0,0,{'0.10' if cfg['light'] else '0.45'})}}
-.photo-card{{width:94%;height:calc(520px * var(--s));border-radius:var(--rad);overflow:hidden;border:2px solid var(--ac);box-shadow:0 24px 60px rgba(0,0,0,0.45)}}
-.photo-card img{{width:100%;height:100%;object-fit:cover}}
+.hero-card{{position:relative;width:94%;padding:calc(44px * var(--s)) calc(28px * var(--s));border-radius:var(--rad);background:var(--card);border:1.5px solid var(--ac);box-shadow:0 24px 60px rgba(0,0,0,{'0.10' if cfg['light'] else '0.45'})}}
+.photo-card{{position:relative;width:94%;height:calc(540px * var(--s));border-radius:var(--rad);overflow:hidden;border:2px solid var(--ac);background:rgba(8,10,16,0.65);box-shadow:0 26px 64px rgba(0,0,0,0.48)}}
+.photo-card .ph-blur{{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(22px) brightness(0.46);transform:scale(1.14);opacity:0.9}}
+.photo-card .ph-main{{position:relative;z-index:2;width:100%;height:100%;object-fit:contain;padding:calc(12px * var(--s));filter:drop-shadow(0 16px 28px rgba(0,0,0,0.52));transform-origin:center center}}
+.offer-seal{{position:absolute;top:calc(16px * var(--s));left:calc(16px * var(--s));z-index:6;padding:calc(9px * var(--s)) calc(22px * var(--s));border-radius:99px;background:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--bfg);font-size:calc(21px * var(--s));font-weight:900;box-shadow:0 10px 28px rgba(0,0,0,0.42),0 0 24px color-mix(in srgb,var(--ac) 50%,transparent);border:1.5px solid rgba(255,255,255,0.62);white-space:nowrap}}
+.offer-cta-pill{{display:inline-flex;align-items:center;gap:8px;padding:calc(8px * var(--s)) calc(24px * var(--s));border-radius:99px;background:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--bfg);font-size:calc(22px * var(--s));font-weight:900;box-shadow:0 8px 24px rgba(0,0,0,0.38)}}
 .brands{{display:flex;flex-wrap:wrap;justify-content:center;gap:calc(10px * var(--s));margin-top:calc(8px * var(--s))}}
 .b-chip{{padding:calc(7px * var(--s)) calc(18px * var(--s));border-radius:99px;background:var(--card);border:1px solid var(--ac);color:var(--fg);font-size:calc(19px * var(--s));font-weight:700}}
 .p-list{{width:94%;display:flex;flex-direction:column;gap:calc(16px * var(--s))}}
@@ -293,7 +304,7 @@ html,body{{width:{width}px;height:{height}px;overflow:hidden;font-family:'Cairo'
 </div>
 <div class="scene" id="sc1">
   <div class="pill"><span class="pdot"></span><span>{st_name}</span></div>
-  {_photo_card(img1, f'<div class="hero-title">{hl}</div><div class="divider" style="margin:20px auto"></div><div class="hero-sub">{sub}</div>')}
+  {_photo_card(img1, f'<div class="hero-title">{hl}</div><div class="divider" style="margin:20px auto"></div><div class="hero-sub">{sub}</div>', show_offer=True)}
   <div class="brands">{brands_html}</div>
 </div>
 <div class="scene" id="sc2">
@@ -310,6 +321,7 @@ html,body{{width:{width}px;height:{height}px;overflow:hidden;font-family:'Cairo'
   <div class="hero-title hero-accent">{st_name}</div>
   <div class="hero-sub">{addr}</div>
   {phones_html}
+  {f'<div class="offer-cta-pill">★ {off_txt}</div>' if off_txt else ''}
   <div class="cta-btn" id="ctaBtn">{cta_e}</div>
 </div>
 {cap_html}
@@ -405,6 +417,29 @@ window.__seek = function(t) {{
       else if (MOTION === 'cards3d') el.style.transform = `perspective(950px) rotateY(${{(1-enter)*28}}deg) translateZ(${{-(1-enter)*120}}px)`;
       else if (MOTION === 'wipe' || MOTION === 'diag_slice') el.style.transform = `translateX(${{(1-enter)*-90}}px)`;
       else el.style.transform = `translateY(${{(1-enter)*32}}px) scale(${{0.96+0.04*enter}})`;
+      // Beat-by-beat child stagger for cinematic rhythm
+      const kids = el.querySelectorAll('.emblem, .pill, .hero-title, .hero-sub, .photo-card, .hero-card, .brands, .ph-pill, .offer-cta-pill, .cta-btn');
+      kids.forEach((kd, ki) => {{
+        const kk = eOut((lt - ki * 0.085) / 0.44);
+        kd.style.opacity = kk;
+        if (kd.id !== 'ctaBtn') {{
+          kd.style.transform = `translateY(${{(1-kk)*24}}px) scale(${{0.96+0.04*kk}})`;
+        }}
+      }});
+      // Subtle continuous Ken-Burns zoom on uncropped main product photo
+      const pm = el.querySelector('.ph-main');
+      if (pm) {{
+        const scDur = Math.max(1.5, sc.end - sc.start);
+        const kp = Math.max(0, Math.min(1, lt / scDur));
+        pm.style.transform = `scale(${{1.0 + kp * 0.065}})`;
+      }}
+      // Elastic pop-in for commercial offer badge
+      const seal = el.querySelector('.offer-seal');
+      if (seal) {{
+        const sk = bounce((lt - 0.28) / 0.44);
+        seal.style.opacity = Math.max(0, Math.min(1, (lt - 0.22) / 0.2));
+        seal.style.transform = `scale(${{Math.max(0.01, sk)}}) rotate(${{-2 + Math.sin(t*3)*1.8}}deg)`;
+      }}
       if (i === 2) {{
         [0,1,2].forEach(k=>{{
           const pc = document.getElementById('pc-'+k);
@@ -413,7 +448,7 @@ window.__seek = function(t) {{
       }}
       if (i === 4) {{
         const cb = document.getElementById('ctaBtn');
-        if (cb) cb.style.transform = `scale(${{1 + Math.sin(t*5)*0.045}})`;
+        if (cb) cb.style.transform = `scale(${{1 + Math.sin(t*5)*0.048}})`;
       }}
     }}
   }});
